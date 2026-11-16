@@ -15,6 +15,4 @@ public class EventoItchApplication {
     }
 
     //hola como estan todos
-
-    //otro comentario con una historia de terror jajajaja
 }
