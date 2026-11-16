@@ -1,0 +1,92 @@
+package com.guevara.eventoitch.service.jpa;
+
+import com.guevara.eventoitch.model.Notificacion;
+import com.guevara.eventoitch.model.TipoNotificacion;
+import com.guevara.eventoitch.model.Usuario;
+import com.guevara.eventoitch.repositorio.NotificacionRepository;
+import com.guevara.eventoitch.service.INotificacionService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class NotificacionServiceJPA implements INotificacionService {
+
+    @Autowired
+    private NotificacionRepository repoNotificacion;
+
+    @Override
+    public void enviar(Usuario usuario, String titulo, String mensaje) {
+        Notificacion notificacion = new Notificacion();
+        notificacion.setUsuario(usuario);
+        notificacion.setTitulo(titulo);
+        notificacion.setMensaje(mensaje);
+        notificacion.setTipo(TipoNotificacion.SISTEMA);
+        notificacion.setFechaEnvio(LocalDateTime.now());
+        notificacion.setLeido(false);
+        repoNotificacion.save(notificacion);
+        System.out.println("Notificacion enviada: " + notificacion);
+    }
+
+    @Override
+    public List<Notificacion> buscarTodas() {
+        // ORDER BY fechaEnvio DESC, id DESC (los mas nuevos arriba)
+        return repoNotificacion.findAll(Sort.by(Sort.Direction.DESC, "fechaEnvio", "id"));
+    }
+
+    @Override
+    public Notificacion buscarPorId(Integer id) {
+        Optional<Notificacion> optional = repoNotificacion.findById(id);
+        if (optional.isPresent())
+            return optional.get();
+        return null;
+    }
+
+    @Override
+    public List<Notificacion> buscarPorUsuario(Integer idUsuario) {
+        return repoNotificacion.findByUsuarioIdOrderByFechaEnvioDescIdDesc(idUsuario);
+    }
+
+    @Override
+    public long contarSinLeer(Integer idUsuario) {
+        return repoNotificacion.countByUsuarioIdAndLeido(idUsuario, false);
+    }
+
+    @Override
+    public long contarSinLeerTotal() {
+        return repoNotificacion.countByLeido(false);
+    }
+
+    @Override
+    public void marcarLeida(Integer id) {
+        Notificacion notificacion = buscarPorId(id);
+        if (notificacion != null) {
+            notificacion.setLeido(true);
+            repoNotificacion.save(notificacion);
+        }
+    }
+
+    @Override
+    public void marcarTodasLeidas(Integer idUsuario) {
+        List<Notificacion> sinLeer = repoNotificacion.findByUsuarioIdAndLeido(idUsuario, false);
+        for (Notificacion notificacion : sinLeer) {
+            notificacion.setLeido(true);
+        }
+        // saveAll guarda toda la lista de una vez
+        repoNotificacion.saveAll(sinLeer);
+    }
+
+    @Override
+    public List<Notificacion> buscarPorNombreUsuario(String nombre) {
+        return repoNotificacion.findByUsuarioNombreContainingOrderByFechaEnvioDescIdDesc(nombre.trim());
+    }
+
+    @Override
+    public List<Notificacion> buscarPorTitulo(String titulo) {
+        return repoNotificacion.findByTituloContainingOrderByFechaEnvioDescIdDesc(titulo.trim());
+    }
+}

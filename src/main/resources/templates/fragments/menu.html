@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>menu</title>
+</head>
+<body>
+
+<!-- Menu con la plantilla AdminLTE 4: barra superior + menu lateral.
+     th:block agrupa los DOS elementos en un solo fragmento, asi cada pagina
+     los sigue incluyendo con la misma linea de siempre: th:replace="~{fragments/menu :: menu}" -->
+<th:block th:fragment="menu">
+
+    <!-- Barra superior -->
+    <nav class="app-header navbar navbar-expand bg-body">
+        <div class="container-fluid">
+            <ul class="navbar-nav">
+                <!-- Boton que oculta/muestra el menu lateral -->
+                <li class="nav-item">
+                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Mostrar u ocultar menu">
+                        <i class="fa-solid fa-bars"></i>
+                    </a>
+                </li>
+                <li class="nav-item d-none d-md-block">
+                    <a th:href="@{/evento/listarevento}" class="nav-link">Inicio</a>
+                </li>
+            </ul>
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item d-none d-md-block">
+                    <span class="nav-link">Instituto Tecnologico de Chilpancingo</span>
+                </li>
+                <!-- Campana: avisos sin leer de todo el sistema (lo calcula RevisionAdvice) -->
+                <li class="nav-item">
+                    <a th:href="@{/notificacion/listarnotificacion}" class="nav-link" title="Notificaciones">
+                        <i class="fa-solid fa-bell"></i>
+                        <span th:if="${notificacionesSinLeer != null and notificacionesSinLeer > 0}"
+                              class="badge text-bg-danger" th:text="${notificacionesSinLeer}"></span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Menu lateral (oscuro) -->
+    <aside class="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
+        <div class="sidebar-brand">
+            <a th:href="@{/evento/listarevento}" class="brand-link">
+                <i class="fa-solid fa-calendar-check me-2"></i>
+                <span class="brand-text fw-light">EventoITCH</span>
+            </a>
+        </div>
+        <div class="sidebar-wrapper">
+            <nav class="mt-2" aria-label="Menu principal">
+                <ul class="nav sidebar-menu flex-column">
+                    <li class="nav-header">MODULOS</li>
+                    <li class="nav-item">
+                        <a th:href="@{/evento/listarevento}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-calendar-days"></i>
+                            <p>Eventos</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/categoria/listarcategoria}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-tags"></i>
+                            <p>Categorias</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/espacio/listarespacio}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-building"></i>
+                            <p>Espacios</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/agenda/listaragenda}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-clock"></i>
+                            <p>Agenda</p>
+                        </a>
+                    </li>
+                    <li class="nav-header">PARTICIPACION</li>
+                    <li class="nav-item">
+                        <a th:href="@{/participante/listarparticipante}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-users"></i>
+                            <p>Participantes</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/inscripcion/listarinscripcion}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-user-plus"></i>
+                            <p>Inscripciones</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/asistencia/listarasistencia}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-qrcode"></i>
+                            <p>Asistencia</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/constancia/listarconstancia}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-file-pdf"></i>
+                            <p>Constancias</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/notificacion/listarnotificacion}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-bell"></i>
+                            <p>Notificaciones
+                                <span th:if="${notificacionesSinLeer != null and notificacionesSinLeer > 0}"
+                                      class="badge text-bg-danger ms-1" th:text="${notificacionesSinLeer}"></span>
+                            </p>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    </aside>
+
+</th:block>
+
+</body>
+</html>

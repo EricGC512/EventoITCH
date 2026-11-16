@@ -1,0 +1,250 @@
+package com.guevara.eventoitch.controller;
+
+import com.guevara.eventoitch.model.EstadoInscripcion;
+import com.guevara.eventoitch.model.Evento;
+import com.guevara.eventoitch.model.Inscripcion;
+import com.guevara.eventoitch.model.Usuario;
+import com.guevara.eventoitch.service.IAgendaService;
+import com.guevara.eventoitch.service.IEventoService;
+import com.guevara.eventoitch.service.IInscripcionService;
+import com.guevara.eventoitch.service.IUsuarioService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.ObjectError;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.util.HashMap;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+
+// Controlador de Inscripciones: registro a eventos, cupo y lista de espera.
+// Todas sus rutas empiezan con /inscripcion
+@Controller
+@RequestMapping("/inscripcion")
+public class InscripcionController {
+
+    @Autowired
+    private IInscripcionService inscripcionService;
+
+    @Autowired
+    private IEventoService eventoService;
+
+    @Autowired
+    private IAgendaService agendaService;
+
+    @Autowired
+    private IUsuarioService usuarioService;
+
+    // ===================== LISTAR =====================
+    @GetMapping("/listarinscripcion")
+    public String listar(Model model) {
+        List<Inscripcion> lista = inscripcionService.buscarTodas();
+        model.addAttribute("listaInscripcion", lista);
+        model.addAttribute("posiciones", calcularPosiciones(lista));
+        model.addAttribute("bajas", calcularBajas(lista));
+        return "inscripcion/listarInscripcion";
+    }
+
+    // ===================== CREAR =====================
+    // URL: /inscripcion/crearinscripcion
+    //  - desde el menu Inscripciones: se eligen el evento y el participante
+    //  - ?idEvento=3   (desde el evento): el EVENTO queda fijo y solo se elige al participante
+    //  - ?idUsuario=2  (desde Participantes): el PARTICIPANTE queda fijo y solo se elige el evento
+    @GetMapping("/crearinscripcion")
+    public String mostrarFormularioCrear(@RequestParam(value = "idEvento", required = false) Integer idEvento,
+                                         @RequestParam(value = "idUsuario", required = false) Integer idUsuario,
+                                         Model model) {
+        Inscripcion inscripcion = new Inscripcion();
+        // objetos vacios para que th:field pueda llenar evento.id y estudiante.id (igual que en Eventos)
+        Evento evento = new Evento();
+        evento.setId(idEvento);
+        Usuario usuario = new Usuario();
+        usuario.setId(idUsuario);
+        inscripcion.setEvento(evento);
+        inscripcion.setEstudiante(usuario);
+        model.addAttribute("inscripcion", inscripcion);
+        agregarCatalogos(model, idEvento, idUsuario);
+        return "inscripcion/formInscripcion";
+    }
+
+    // "eventoFijo" y "participanteFijo" llegan de campos ocultos del formulario:
+    // dicen que dato no se podia cambiar, para volver a mostrarlo igual si hay un error
+    @PostMapping("/guardarinscripcion")
+    public String guardar(Inscripcion inscripcion, BindingResult result, Model model,
+                          @RequestParam(value = "eventoFijo", required = false) Boolean eventoFijo,
+                          @RequestParam(value = "participanteFijo", required = false) Boolean participanteFijo,
+                          RedirectAttributes attributes) {
+        Integer idEvento = inscripcion.getEvento() != null ? inscripcion.getEvento().getId() : null;
+        Integer idUsuario = inscripcion.getEstudiante() != null ? inscripcion.getEstudiante().getId() : null;
+        Integer idEventoFijo = Boolean.TRUE.equals(eventoFijo) ? idEvento : null;
+        Integer idUsuarioFijo = Boolean.TRUE.equals(participanteFijo) ? idUsuario : null;
+
+        if (result.hasErrors()) {
+            for (ObjectError error : result.getAllErrors()) {
+                System.out.println("Ocurrio un error: " + error.getDefaultMessage());
+            }
+            agregarCatalogos(model, idEventoFijo, idUsuarioFijo);
+            return "inscripcion/formInscripcion";
+        }
+
+        // El servicio valida todo y decide si queda INSCRITO o EN_LISTA_ESPERA
+        String error = inscripcionService.inscribir(idEvento, idUsuario);
+        if (error != null) {
+            model.addAttribute("error", error);
+            agregarCatalogos(model, idEventoFijo, idUsuarioFijo);
+            return "inscripcion/formInscripcion";
+        }
+
+        // Mensaje segun como quedo
+        Inscripcion guardada = inscripcionService.buscarPorEventoYParticipante(idEvento, idUsuario);
+        String nombre = guardada.getEstudiante().getNombre() + " " + guardada.getEstudiante().getApellidos();
+        if (guardada.getEstado() == EstadoInscripcion.INSCRITO) {
+            attributes.addFlashAttribute("msg", nombre + " quedo INSCRITO en " + guardada.getEvento().getTitulo());
+        } else {
+            attributes.addFlashAttribute("msg", "El cupo esta lleno: " + nombre + " quedo en lista de espera, posicion "
+                    + inscripcionService.posicionEnListaEspera(guardada));
+        }
+        // Se regresa a la pagina de donde se vino: el panel del participante o las inscripciones del evento
+        if (idUsuarioFijo != null) {
+            return "redirect:/participante/panelparticipante/" + idUsuario;
+        }
+        return "redirect:/inscripcion/inscripcionesevento/" + idEvento;
+    }
+
+    // ===================== CANCELAR (dar de baja) =====================
+    // No se borra: cambia a CANCELADO. "origen" dice a que pagina regresar
+    @GetMapping("/cancelarinscripcion")
+    public String cancelar(@RequestParam("id") Integer id,
+                           @RequestParam(value = "origen", required = false) String origen,
+                           RedirectAttributes attributes) {
+        Inscripcion inscripcion = inscripcionService.buscarPorId(id);
+        if (inscripcion == null) {
+            return "redirect:/inscripcion/listarinscripcion";
+        }
+        // Guardo los ids antes, porque despues de cancelar la necesito para regresar
+        Integer idEvento = inscripcion.getEvento().getId();
+        Integer idUsuario = inscripcion.getEstudiante().getId();
+
+        String error = inscripcionService.cancelar(id);
+        if (error != null) {
+            attributes.addFlashAttribute("error", error);
+        } else {
+            attributes.addFlashAttribute("msg", "Inscripcion cancelada. Si liberaba un lugar, ya lo ocupo el primero de la lista de espera");
+        }
+
+        if ("participante".equals(origen)) {
+            return "redirect:/participante/panelparticipante/" + idUsuario;
+        }
+        if ("evento".equals(origen)) {
+            return "redirect:/inscripcion/inscripcionesevento/" + idEvento;
+        }
+        return "redirect:/inscripcion/listarinscripcion";
+    }
+
+    // ===================== INSCRIPCIONES DE UN EVENTO =====================
+    // Inscritos, lista de espera (con su posicion) y los demas (cancelados / sin cupo)
+    @GetMapping("/inscripcionesevento/{idEvento}")
+    public String verInscripcionesDeEvento(@PathVariable("idEvento") Integer idEvento, Model model) {
+        Evento evento = eventoService.buscarEventoPorId(idEvento);
+        if (evento == null) {
+            return "redirect:/evento/listarevento";
+        }
+        model.addAttribute("evento", evento);
+        model.addAttribute("agenda", agendaService.buscarAgendaDeEvento(idEvento));
+        // para mostrar el boton "Inscribir participante" solo si todavia se puede
+        model.addAttribute("aceptaInscripciones", inscripcionService.aceptaInscripciones(evento));
+        model.addAttribute("inscritos", inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.INSCRITO));
+        model.addAttribute("espera", inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.EN_LISTA_ESPERA));
+
+        List<Inscripcion> otras = new LinkedList<Inscripcion>();
+        otras.addAll(inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.SIN_CUPO));
+        otras.addAll(inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.CANCELADO));
+        model.addAttribute("otras", otras);
+        return "inscripcion/inscripcionesEvento";
+    }
+
+    // ===================== BUSQUEDAS =====================
+
+    // URL: /inscripcion/buscarporevento?nombre=torneo
+    @GetMapping("/buscarporevento")
+    public String buscarPorEvento(@RequestParam("nombre") String nombre, Model model) {
+        List<Inscripcion> lista = inscripcionService.buscarPorNombreEvento(nombre);
+        model.addAttribute("listaInscripcion", lista);
+        model.addAttribute("posiciones", calcularPosiciones(lista));
+        model.addAttribute("bajas", calcularBajas(lista));
+        model.addAttribute("busqueda", "evento contiene \"" + nombre + "\"");
+        return "inscripcion/listarInscripcion";
+    }
+
+    // URL: /inscripcion/buscarporparticipante?nombre=ana
+    @GetMapping("/buscarporparticipante")
+    public String buscarPorParticipante(@RequestParam("nombre") String nombre, Model model) {
+        List<Inscripcion> lista = inscripcionService.buscarPorNombreParticipante(nombre);
+        model.addAttribute("listaInscripcion", lista);
+        model.addAttribute("posiciones", calcularPosiciones(lista));
+        model.addAttribute("bajas", calcularBajas(lista));
+        model.addAttribute("busqueda", "participante contiene \"" + nombre + "\"");
+        return "inscripcion/listarInscripcion";
+    }
+
+    // ===================== METODOS DE APOYO =====================
+
+    // Prepara lo que necesita el formulario:
+    //  - si viene idEventoFijo, manda ese evento como "eventoFijo" (se muestra sin poder cambiarlo)
+    //  - si viene idUsuarioFijo, manda esa persona como "participanteFijo"
+    //  - para los <select>: solo eventos que todavia reciben inscripciones y solo participantes activos,
+    //    quitando lo que ya no tiene sentido elegir (eventos donde la persona ya esta registrada,
+    //    o personas que ya estan registradas en el evento)
+    private void agregarCatalogos(Model model, Integer idEventoFijo, Integer idUsuarioFijo) {
+        if (idEventoFijo != null) {
+            model.addAttribute("eventoFijo", eventoService.buscarEventoPorId(idEventoFijo));
+        }
+        if (idUsuarioFijo != null) {
+            model.addAttribute("participanteFijo", usuarioService.buscarUsuarioPorId(idUsuarioFijo));
+        }
+
+        List<Evento> eventos = new LinkedList<Evento>();
+        for (Evento evento : eventoService.buscarTodosEventos()) {
+            if (!inscripcionService.aceptaInscripciones(evento)) {
+                continue;
+            }
+            if (idUsuarioFijo != null && inscripcionService.estaRegistrado(evento.getId(), idUsuarioFijo)) {
+                continue;
+            }
+            eventos.add(evento);
+        }
+        model.addAttribute("eventos", eventos);
+
+        List<Usuario> participantes = new LinkedList<Usuario>();
+        for (Usuario usuario : usuarioService.buscarParticipantes()) {
+            if (idEventoFijo != null && inscripcionService.estaRegistrado(idEventoFijo, usuario.getId())) {
+                continue;
+            }
+            participantes.add(usuario);
+        }
+        model.addAttribute("participantes", participantes);
+    }
+
+    // id de la inscripcion -> si todavia se puede dar de baja (para mostrar u ocultar el boton)
+    private Map<Integer, Boolean> calcularBajas(List<Inscripcion> lista) {
+        Map<Integer, Boolean> bajas = new HashMap<Integer, Boolean>();
+        for (Inscripcion inscripcion : lista) {
+            bajas.put(inscripcion.getId(), inscripcionService.sePuedeDarDeBaja(inscripcion));
+        }
+        return bajas;
+    }
+
+    // Un Map guarda pares clave -> valor. Aqui: id de la inscripcion -> posicion en la lista de espera.
+    // En la vista se lee con ${posiciones.get(tmpInscripcion.id)}
+    private Map<Integer, Integer> calcularPosiciones(List<Inscripcion> lista) {
+        Map<Integer, Integer> posiciones = new HashMap<Integer, Integer>();
+        for (Inscripcion inscripcion : lista) {
+            posiciones.put(inscripcion.getId(), inscripcionService.posicionEnListaEspera(inscripcion));
+        }
+        return posiciones;
+    }
+}

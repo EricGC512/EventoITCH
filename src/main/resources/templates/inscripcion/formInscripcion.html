@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <title>Nueva Inscripcion</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Plantilla AdminLTE 4 (ya incluye Bootstrap 5.3.8) y su tipo de letra -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-sans-3@5.3.0/index.css">
+    <link rel="stylesheet" th:href="@{/adminlte/css/adminlte.min.css}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+</head>
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<!-- app-wrapper: contenedor de la plantilla (barra superior, menu lateral, contenido y pie) -->
+<div class="app-wrapper">
+
+<div th:replace="~{fragments/menu :: menu}"></div>
+
+<!-- Contenido de la pagina (area principal de AdminLTE) -->
+<main class="app-main">
+<div class="app-content pt-3">
+<div class="container-fluid">
+
+    <h1>Nueva Inscripción</h1>
+
+    <div th:if="${error != null}" class="alert alert-danger" th:text="${error}"></div>
+
+    <!-- Igual que en Agenda: th:object + th:field con evento.id y estudiante.id -->
+    <form th:action="@{/inscripcion/guardarinscripcion}" th:object="${inscripcion}" method="post">
+
+        <!-- Si se llego desde un evento, el evento ya esta elegido y no se puede cambiar:
+             se muestra su nombre y su id viaja en un campo oculto -->
+        <div class="mb-3" th:if="${eventoFijo != null}">
+            <label for="eventoTexto" class="form-label">Evento</label>
+            <!-- bg-body-secondary: fondo gris para que se vea que no se puede cambiar -->
+            <input type="text" class="form-control bg-body-secondary" id="eventoTexto" readonly
+                   th:value="${eventoFijo.titulo + ' (cupo ' + eventoFijo.cupoMaximo + ')'}">
+            <input type="hidden" th:field="*{evento.id}">
+            <input type="hidden" name="eventoFijo" value="true">
+        </div>
+
+        <div class="mb-3" th:if="${eventoFijo == null}">
+            <label for="evento" class="form-label">Evento</label>
+            <select class="form-select" id="evento" th:field="*{evento.id}" required>
+                <option value="">-- Seleccione un evento --</option>
+                <option th:each="tmpEvento : ${eventos}"
+                        th:value="${tmpEvento.id}"
+                        th:text="${tmpEvento.titulo + ' (cupo ' + tmpEvento.cupoMaximo + ')'}"></option>
+            </select>
+            <div class="form-text">Solo aparecen los eventos que tienen horario, todavía no empiezan
+                y donde la persona no está registrada.</div>
+        </div>
+
+        <!-- Si se llego desde Participantes, la persona ya esta elegida y no se puede cambiar -->
+        <div class="mb-3" th:if="${participanteFijo != null}">
+            <label for="participante" class="form-label">Participante</label>
+            <input type="text" class="form-control bg-body-secondary" id="participante" readonly
+                   th:value="${participanteFijo.nombre + ' ' + participanteFijo.apellidos + ' - ' + participanteFijo.tipoUsuario}">
+            <input type="hidden" th:field="*{estudiante.id}">
+            <input type="hidden" name="participanteFijo" value="true">
+        </div>
+
+        <div class="mb-3" th:if="${participanteFijo == null}">
+            <label for="estudiante" class="form-label">Participante</label>
+            <select class="form-select" id="estudiante" th:field="*{estudiante.id}" required>
+                <option value="">-- Seleccione un participante --</option>
+                <option th:each="tmpUsuario : ${participantes}"
+                        th:value="${tmpUsuario.id}"
+                        th:text="${tmpUsuario.nombre + ' ' + tmpUsuario.apellidos + ' - ' + tmpUsuario.tipoUsuario}"></option>
+            </select>
+            <div class="form-text">Si ya no hay cupo, el participante queda en la lista de espera
+                según el orden en que se inscribió. No aparecen quienes ya están registrados en el evento.</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Inscribir</button>
+        <!-- Cancelar regresa a la pagina de donde se vino -->
+        <a th:if="${participanteFijo != null}" th:href="@{/participante/panelparticipante/{id}(id=${participanteFijo.id})}"
+           class="btn btn-secondary">Cancelar</a>
+        <a th:if="${eventoFijo != null and participanteFijo == null}"
+           th:href="@{/inscripcion/inscripcionesevento/{id}(id=${eventoFijo.id})}" class="btn btn-secondary">Cancelar</a>
+        <a th:if="${eventoFijo == null and participanteFijo == null}" th:href="@{/inscripcion/listarinscripcion}"
+           class="btn btn-secondary">Cancelar</a>
+    </form>
+
+</div>
+</div>
+</main>
+
+<div th:replace="~{fragments/footer :: footer}"></div>
+</div>
+<!-- fin de app-wrapper -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+<!-- JS de la plantilla AdminLTE (boton para ocultar el menu lateral) -->
+<script th:src="@{/adminlte/js/adminlte.min.js}"></script>
+</body>
+</html>

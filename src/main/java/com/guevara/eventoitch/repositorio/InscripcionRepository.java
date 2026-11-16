@@ -1,0 +1,43 @@
+package com.guevara.eventoitch.repositorio;
+
+import com.guevara.eventoitch.model.EstadoInscripcion;
+import com.guevara.eventoitch.model.Inscripcion;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+
+public interface InscripcionRepository extends JpaRepository<Inscripcion, Integer> {
+
+    // Inscripciones de un evento en cierto estado, en ORDEN DE LLEGADA.
+    // Si dos se inscribieron en el mismo segundo, gana el id mas chico (se guardo primero)
+    // SELECT * FROM inscripcion WHERE idEvento = ? AND estado = ?
+    //   ORDER BY fechaInscripcion ASC, id ASC
+    // Con estado EN_LISTA_ESPERA sale la lista de espera ya ordenada: el primero es la posicion 1
+    List<Inscripcion> findByEventoIdAndEstadoOrderByFechaInscripcionAscIdAsc(Integer idEvento, EstadoInscripcion estado);
+
+    // Cuantos hay en cierto estado: SELECT COUNT(*) FROM inscripcion WHERE idEvento = ? AND estado = ?
+    // (con INSCRITO dice cuantos lugares del cupo ya estan ocupados)
+    long countByEventoIdAndEstado(Integer idEvento, EstadoInscripcion estado);
+
+    // Todas las inscripciones de un evento (cualquier estado), en orden de llegada
+    List<Inscripcion> findByEventoIdOrderByFechaInscripcionAscIdAsc(Integer idEvento);
+
+    // La inscripcion de UNA persona a UN evento (o null si nunca se ha inscrito)
+    Inscripcion findByEventoIdAndEstudianteId(Integer idEvento, Integer idEstudiante);
+
+    // Inscripciones de una persona, las mas nuevas primero (para su panel)
+    List<Inscripcion> findByEstudianteIdOrderByFechaInscripcionDesc(Integer idEstudiante);
+
+    // Inscripciones de una persona que estan en alguno de los estados de la lista.
+    // "In" arma un WHERE estado IN ('INSCRITO', 'EN_LISTA_ESPERA')
+    // (para revisar que no se inscriba a dos eventos a la misma hora)
+    List<Inscripcion> findByEstudianteIdAndEstadoIn(Integer idEstudiante, List<EstadoInscripcion> estados);
+
+    // ===================== BUSQUEDAS =====================
+
+    // Por nombre del evento: JOIN evento ... WHERE evento.titulo LIKE '%texto%'
+    List<Inscripcion> findByEventoTituloContainingOrderByFechaInscripcionAsc(String titulo);
+
+    // Por nombre del participante: JOIN usuario ... WHERE usuario.nombre LIKE '%texto%'
+    List<Inscripcion> findByEstudianteNombreContainingOrderByFechaInscripcionAsc(String nombre);
+}

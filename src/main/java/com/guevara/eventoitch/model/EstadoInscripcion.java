@@ -1,0 +1,10 @@
+package com.guevara.eventoitch.model;
+
+// Estados posibles de una inscripcion.
+// Se guardan como texto en la BD gracias a @Enumerated(EnumType.STRING)
+public enum EstadoInscripcion {
+    INSCRITO,         // alcanzo lugar dentro del cupo del evento
+    CANCELADO,        // el participante se dio de baja (o se cancelo el evento)
+    EN_LISTA_ESPERA,  // no alcanzo lugar todavia; entra si alguien se da de baja
+    SIN_CUPO          // el evento ya empezo y nunca se libero un lugar para el
+}

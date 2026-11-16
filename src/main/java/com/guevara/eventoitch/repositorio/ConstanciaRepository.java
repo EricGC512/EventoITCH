@@ -1,0 +1,29 @@
+package com.guevara.eventoitch.repositorio;
+
+import com.guevara.eventoitch.model.Constancia;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+
+public interface ConstanciaRepository extends JpaRepository<Constancia, Integer> {
+
+    // Constancia de una persona en un evento (o null): para no generarla dos veces
+    Constancia findByEstudianteIdAndEventoId(Integer idEstudiante, Integer idEvento);
+
+    // Constancias de una persona (para su panel)
+    List<Constancia> findByEstudianteIdOrderByFechaEmisionDesc(Integer idEstudiante);
+
+    // Constancias de un evento
+    List<Constancia> findByEventoIdOrderByFolioUnicoAsc(Integer idEvento);
+
+    // ===================== BUSQUEDAS =====================
+
+    // Por folio: WHERE folioUnico LIKE '%texto%'
+    List<Constancia> findByFolioUnicoContaining(String folio);
+
+    // Por nombre del participante
+    List<Constancia> findByEstudianteNombreContaining(String nombre);
+
+    // Por nombre del evento
+    List<Constancia> findByEventoTituloContaining(String titulo);
+}

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <title>Inscripciones del Evento</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Plantilla AdminLTE 4 (ya incluye Bootstrap 5.3.8) y su tipo de letra -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-sans-3@5.3.0/index.css">
+    <link rel="stylesheet" th:href="@{/adminlte/css/adminlte.min.css}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+</head>
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<!-- app-wrapper: contenedor de la plantilla (barra superior, menu lateral, contenido y pie) -->
+<div class="app-wrapper">
+
+<div th:replace="~{fragments/menu :: menu}"></div>
+
+<!-- Contenido de la pagina (area principal de AdminLTE) -->
+<main class="app-main">
+<div class="app-content pt-3">
+<div class="container-fluid">
+
+    <h1>Inscripciones: <span th:text="${evento.titulo}"></span></h1>
+
+    <div th:if="${msg != null}" class="alert alert-success" th:text="${msg}"></div>
+    <div th:if="${error != null}" class="alert alert-danger" th:text="${error}"></div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <p class="mb-1"><strong>Estado del evento:</strong> <span th:text="${evento.estado}"></span></p>
+            <p class="mb-1" th:if="${agenda != null}"><strong>Horario:</strong>
+                del <span th:text="${#temporals.format(agenda.fechaInicio, 'dd/MM/yyyy')}"></span> al <span th:text="${#temporals.format(agenda.fechaFin, 'dd/MM/yyyy')}"></span>,
+                de <span th:text="${agenda.horaInicio}"></span> a <span th:text="${agenda.horaFin}"></span>
+                <span th:if="${agenda.yaInicio}" class="badge text-bg-secondary ms-1">Ya comenzó</span>
+            </p>
+            <p class="mb-1 text-danger" th:if="${agenda == null}">El evento todavia no tiene horario en la agenda.</p>
+            <p class="mb-2"><strong>Lugares ocupados:</strong>
+                <span th:text="${#lists.size(inscritos)}"></span> de <span th:text="${evento.cupoMaximo}"></span>
+                &nbsp;|&nbsp; <strong>Lista de espera:</strong> <span th:text="${#lists.size(espera)}"></span></p>
+            <!-- Solo si el evento todavia recibe inscripciones -->
+            <a th:if="${aceptaInscripciones}" th:href="@{/inscripcion/crearinscripcion(idEvento=${evento.id})}"
+               class="btn btn-success btn-sm">
+                <i class="fa-solid fa-user-plus me-1"></i> Inscribir participante</a>
+            <a th:href="@{/asistencia/asistenciaevento/{id}(id=${evento.id})}" class="btn btn-info text-white btn-sm">
+                <i class="fa-solid fa-qrcode me-1"></i> Asistencia</a>
+            <a th:href="@{/evento/detalleevento/{id}(id=${evento.id})}" class="btn btn-secondary btn-sm">Detalle del evento</a>
+        </div>
+    </div>
+
+    <!-- ===================== INSCRITOS ===================== -->
+    <h4>Inscritos</h4>
+    <table class="table table-striped table-bordered table-sm">
+        <thead>
+        <tr><th>Lugar</th><th>Participante</th><th>No. control / RFC</th><th>Tipo</th><th>Se inscribió</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+        <!-- iterStat.count es el numero de vuelta del th:each (1, 2, 3...) -->
+        <tr th:each="tmpInscripcion, iterStat : ${inscritos}">
+            <td th:text="${iterStat.count}"></td>
+            <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
+            <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
+            <td>
+                <a th:href="@{/qr/codigosinscripcion/{id}(id=${tmpInscripcion.id})}" class="btn btn-dark btn-sm">
+                    <i class="fa-solid fa-qrcode me-1"></i> QR</a>
+                <!-- Ya no se puede dar de baja cuando el evento empezo -->
+                <button th:if="${agenda == null or !agenda.yaInicio}" type="button" class="btn btn-danger btn-sm"
+                        data-bs-toggle="modal" data-bs-target="#modalConfirmar"
+                        th:data-url="@{/inscripcion/cancelarinscripcion(id=${tmpInscripcion.id}, origen='evento')}"
+                        th:data-nombre="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}">
+                    Dar de baja</button>
+            </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(inscritos)}"><td colspan="6">Nadie se ha inscrito todavia</td></tr>
+        </tbody>
+    </table>
+
+    <!-- ===================== LISTA DE ESPERA ===================== -->
+    <h4 class="mt-4">Lista de espera</h4>
+    <p class="text-body-secondary">Si alguien inscrito se da de baja antes de que empiece el evento,
+        entra la posición 1 y los demás se recorren.</p>
+    <table class="table table-striped table-bordered table-sm">
+        <thead>
+        <tr><th>Posición</th><th>Participante</th><th>No. control / RFC</th><th>Tipo</th><th>Se inscribió</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="tmpInscripcion, iterStat : ${espera}">
+            <td><span class="badge text-bg-warning" th:text="${'Posición ' + iterStat.count}"></span></td>
+            <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
+            <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
+            <td>
+                <!-- Ya no se puede dar de baja cuando el evento empezo -->
+                <button th:if="${agenda == null or !agenda.yaInicio}" type="button" class="btn btn-danger btn-sm"
+                        data-bs-toggle="modal" data-bs-target="#modalConfirmar"
+                        th:data-url="@{/inscripcion/cancelarinscripcion(id=${tmpInscripcion.id}, origen='evento')}"
+                        th:data-nombre="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}">
+                    Dar de baja</button>
+            </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(espera)}"><td colspan="6">No hay nadie en lista de espera</td></tr>
+        </tbody>
+    </table>
+
+    <!-- ===================== CANCELADOS / SIN CUPO ===================== -->
+    <h4 class="mt-4">Cancelados y sin cupo</h4>
+    <table class="table table-bordered table-sm">
+        <thead>
+        <tr><th>Estado</th><th>Participante</th><th>No. control / RFC</th><th>Tipo</th><th>Se inscribió</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="tmpInscripcion : ${otras}">
+            <td><span class="badge"
+                      th:classappend="${tmpInscripcion.estado.name() == 'INSCRITO'} ? 'text-bg-success' : (${tmpInscripcion.estado.name() == 'EN_LISTA_ESPERA'} ? 'text-bg-warning' : 'text-bg-secondary')"
+                      th:text="${tmpInscripcion.estado}"></span></td>
+            <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
+            <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(otras)}"><td colspan="5">Ninguno</td></tr>
+        </tbody>
+    </table>
+
+    <a th:href="@{/inscripcion/listarinscripcion}" class="btn btn-secondary mt-2">Volver</a>
+
+</div>
+</div>
+</main>
+
+<!-- Modal de confirmacion: el boton que lo abre le pasa la URL y el nombre -->
+<div class="modal fade" id="modalConfirmar" tabindex="-1" aria-labelledby="tituloModal" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tituloModal">Confirmar baja</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                ¿Estás seguro que deseas dar de baja a <strong id="nombreConfirmar"></strong>?
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">No</button>
+                <a id="btnConfirmar" href="#" class="btn btn-danger">Sí</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/footer :: footer}"></div>
+</div>
+<!-- fin de app-wrapper -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+<!-- JS de la plantilla AdminLTE (boton para ocultar el menu lateral) -->
+<script th:src="@{/adminlte/js/adminlte.min.js}"></script>
+<script>
+    // cuando se abre el modal, se copia la URL y el nombre del boton que lo abrio
+    document.getElementById('modalConfirmar').addEventListener('show.bs.modal', function (event) {
+        const boton = event.relatedTarget;
+        document.getElementById('btnConfirmar').href = boton.getAttribute('data-url');
+        document.getElementById('nombreConfirmar').textContent = boton.getAttribute('data-nombre');
+    });
+</script>
+</body>
+</html>

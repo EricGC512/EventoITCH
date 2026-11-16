@@ -1,0 +1,36 @@
+package com.guevara.eventoitch.service;
+
+import com.guevara.eventoitch.model.Notificacion;
+import com.guevara.eventoitch.model.Usuario;
+
+import java.util.List;
+
+// Avisos dentro del sistema; lo implementa NotificacionServiceJPA
+public interface INotificacionService {
+
+    // Crea y guarda un aviso nuevo (tipo SISTEMA, sin leer, con la fecha y hora de ahora)
+    void enviar(Usuario usuario, String titulo, String mensaje);
+
+    // Todos los avisos, los mas nuevos primero
+    List<Notificacion> buscarTodas();
+
+    Notificacion buscarPorId(Integer id);
+
+    // Avisos de un usuario, los mas nuevos primero
+    List<Notificacion> buscarPorUsuario(Integer idUsuario);
+
+    // Cuantos avisos sin leer tiene un usuario
+    long contarSinLeer(Integer idUsuario);
+
+    // Cuantos avisos sin leer hay en todo el sistema (campana del menu)
+    long contarSinLeerTotal();
+
+    void marcarLeida(Integer id);
+
+    void marcarTodasLeidas(Integer idUsuario);
+
+    // ---- Busquedas ----
+    List<Notificacion> buscarPorNombreUsuario(String nombre);
+
+    List<Notificacion> buscarPorTitulo(String titulo);
+}
