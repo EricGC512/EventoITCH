@@ -15,6 +15,4 @@ public class EventoItchApplication {
     }
 
     //hola mundo como te mi amigo
-
-    //hola mi amigo güero como estas
 }
