@@ -54,29 +54,43 @@ public class InscripcionController {
     //  - desde el menu Inscripciones: se eligen el evento y el participante
     //  - ?idEvento=3   (desde el evento): el EVENTO queda fijo y solo se elige al participante
     //  - ?idUsuario=2  (desde Participantes): el PARTICIPANTE queda fijo y solo se elige el evento
+    // El participante ya no se elige de una lista con TODOS: se busca por nombre, apellido o numero de control.
+    // El boton "Buscar" del formulario tambien llega aqui, con el texto en "buscar" y lo que ya estaba
+    // elegido: el evento del <select> ("evento.id") y si el evento venia fijo ("eventoFijo")
     @GetMapping("/crearinscripcion")
     public String mostrarFormularioCrear(@RequestParam(value = "idEvento", required = false) Integer idEvento,
                                          @RequestParam(value = "idUsuario", required = false) Integer idUsuario,
+                                         @RequestParam(value = "evento.id", required = false) Integer eventoElegido,
+                                         @RequestParam(value = "eventoFijo", required = false) Boolean eventoFijo,
+                                         @RequestParam(value = "buscar", required = false) String buscar,
                                          Model model) {
+        // Al buscar, el evento fijo viaja en el campo oculto evento.id
+        if (idEvento == null && Boolean.TRUE.equals(eventoFijo)) {
+            idEvento = eventoElegido;
+        }
         Inscripcion inscripcion = new Inscripcion();
         // objetos vacios para que th:field pueda llenar evento.id y estudiante.id (igual que en Eventos)
         Evento evento = new Evento();
-        evento.setId(idEvento);
+        // si no es fijo, se conserva el evento que ya se habia elegido en el <select>
+        evento.setId(idEvento != null ? idEvento : eventoElegido);
         Usuario usuario = new Usuario();
         usuario.setId(idUsuario);
         inscripcion.setEvento(evento);
         inscripcion.setEstudiante(usuario);
         model.addAttribute("inscripcion", inscripcion);
         agregarCatalogos(model, idEvento, idUsuario);
+        agregarResultados(model, buscar, evento.getId());
         return "inscripcion/formInscripcion";
     }
 
     // "eventoFijo" y "participanteFijo" llegan de campos ocultos del formulario:
-    // dicen que dato no se podia cambiar, para volver a mostrarlo igual si hay un error
+    // dicen que dato no se podia cambiar, para volver a mostrarlo igual si hay un error.
+    // El id del participante llega del boton "Inscribir" que se presiono en los resultados de la busqueda
     @PostMapping("/guardarinscripcion")
     public String guardar(Inscripcion inscripcion, BindingResult result, Model model,
                           @RequestParam(value = "eventoFijo", required = false) Boolean eventoFijo,
                           @RequestParam(value = "participanteFijo", required = false) Boolean participanteFijo,
+                          @RequestParam(value = "buscar", required = false) String buscar,
                           RedirectAttributes attributes) {
         Integer idEvento = inscripcion.getEvento() != null ? inscripcion.getEvento().getId() : null;
         Integer idUsuario = inscripcion.getEstudiante() != null ? inscripcion.getEstudiante().getId() : null;
@@ -88,6 +102,7 @@ public class InscripcionController {
                 System.out.println("Ocurrio un error: " + error.getDefaultMessage());
             }
             agregarCatalogos(model, idEventoFijo, idUsuarioFijo);
+            agregarResultados(model, buscar, idEvento);
             return "inscripcion/formInscripcion";
         }
 
@@ -96,10 +111,12 @@ public class InscripcionController {
         if (error != null) {
             model.addAttribute("error", error);
             agregarCatalogos(model, idEventoFijo, idUsuarioFijo);
+            // se vuelve a mostrar la misma busqueda para elegir a otra persona sin escribir de nuevo
+            agregarResultados(model, buscar, idEvento);
             return "inscripcion/formInscripcion";
         }
 
-        // Mensaje segun como quedo
+    // Mensaje segun como quedo
         Inscripcion guardada = inscripcionService.buscarPorEventoYParticipante(idEvento, idUsuario);
         String nombre = guardada.getEstudiante().getNombre() + " " + guardada.getEstudiante().getApellidos();
         if (guardada.getEstado() == EstadoInscripcion.INSCRITO) {
@@ -196,9 +213,9 @@ public class InscripcionController {
     // Prepara lo que necesita el formulario:
     //  - si viene idEventoFijo, manda ese evento como "eventoFijo" (se muestra sin poder cambiarlo)
     //  - si viene idUsuarioFijo, manda esa persona como "participanteFijo"
-    //  - para los <select>: solo eventos que todavia reciben inscripciones y solo participantes activos,
-    //    quitando lo que ya no tiene sentido elegir (eventos donde la persona ya esta registrada,
-    //    o personas que ya estan registradas en el evento)
+    //  - para el <select> de eventos: solo los que todavia reciben inscripciones, quitando
+    //    los eventos donde la persona fija ya esta registrada
+    //    (los participantes ya no van en un <select>: se buscan con agregarResultados)
     private void agregarCatalogos(Model model, Integer idEventoFijo, Integer idUsuarioFijo) {
         if (idEventoFijo != null) {
             model.addAttribute("eventoFijo", eventoService.buscarEventoPorId(idEventoFijo));
@@ -218,15 +235,24 @@ public class InscripcionController {
             eventos.add(evento);
         }
         model.addAttribute("eventos", eventos);
+    }
 
-        List<Usuario> participantes = new LinkedList<Usuario>();
-        for (Usuario usuario : usuarioService.buscarParticipantes()) {
-            if (idEventoFijo != null && inscripcionService.estaRegistrado(idEventoFijo, usuario.getId())) {
-                continue;
-            }
-            participantes.add(usuario);
+    // Resultados del buscador de participantes: los que coinciden con el texto y, si ya hay un evento
+    // elegido, cuales ya estan registrados en el (salen marcados y sin boton para inscribir)
+    private void agregarResultados(Model model, String buscar, Integer idEvento) {
+        if (buscar == null || buscar.isBlank()) {
+            return;
         }
-        model.addAttribute("participantes", participantes);
+        List<Usuario> resultados = usuarioService.buscarParticipantes(buscar);
+        // id del participante -> si ya esta registrado en el evento
+        Map<Integer, Boolean> registrados = new HashMap<Integer, Boolean>();
+        for (Usuario usuario : resultados) {
+            registrados.put(usuario.getId(),
+                    idEvento != null && inscripcionService.estaRegistrado(idEvento, usuario.getId()));
+        }
+        model.addAttribute("buscar", buscar.trim());
+        model.addAttribute("resultados", resultados);
+        model.addAttribute("registrados", registrados);
     }
 
     // id de la inscripcion -> si todavia se puede dar de baja (para mostrar u ocultar el boton)

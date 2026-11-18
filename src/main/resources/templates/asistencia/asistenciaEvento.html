@@ -46,13 +46,44 @@
         </div>
     </div>
 
+    <!-- ===================== REGISTRO RAPIDO =====================
+         Se escribe el numero de control (o se lee con un lector de credenciales) y se da Enter.
+         Al volver, autofocus deja el cursor en la caja para el siguiente -->
+    <div th:if="${registroAbierto}" class="card mb-3 border-primary">
+        <div class="card-body">
+            <form th:action="@{/asistencia/marcarpornumero}" method="post" class="d-flex align-items-center">
+                <input type="hidden" name="idEvento" th:value="${evento.id}">
+                <label for="numeroControl" class="me-2 text-nowrap"><strong>Registro rápido:</strong></label>
+                <input type="text" class="form-control me-2" id="numeroControl" name="numeroControl"
+                       placeholder="Número de control o RFC y Enter" autofocus required>
+                <button type="submit" class="btn btn-primary text-nowrap">
+                    <i class="fa-solid fa-check me-1"></i> Registrar</button>
+            </form>
+        </div>
+    </div>
+
     <h4>Inscritos</h4>
+    <!-- ===================== PASE DE LISTA =====================
+         Se marcan las casillas de los que llegaron y se registran todos con un solo boton -->
+    <form th:action="@{/asistencia/marcarvarios}" method="post">
+    <input type="hidden" name="idEvento" th:value="${evento.id}">
     <table class="table table-striped table-bordered">
         <thead>
-        <tr><th>Participante</th><th>No. control / RFC</th><th>Días asistidos</th><th>Hoy</th><th>Acciones</th></tr>
+        <tr>
+            <!-- Casilla para seleccionar a todos los que todavia no tienen asistencia hoy -->
+            <th th:if="${registroAbierto}"><input type="checkbox" class="form-check-input" id="seleccionarTodos"
+                                                  title="Seleccionar todos"></th>
+            <th>Participante</th><th>No. control / RFC</th><th>Días asistidos</th><th>Hoy</th><th>Acciones</th>
+        </tr>
         </thead>
         <tbody>
         <tr th:each="tmpInscripcion : ${inscritos}">
+            <!-- Solo mientras la asistencia esta abierta, y solo para quien no tiene registro hoy.
+                 Todas las casillas se llaman "ids": el controlador recibe la lista de las marcadas -->
+            <td th:if="${registroAbierto}">
+                <input th:if="${!vinoHoy.get(tmpInscripcion.id)}" type="checkbox" class="form-check-input casilla"
+                       name="ids" th:value="${tmpInscripcion.id}">
+            </td>
             <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
             <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
             <td>
@@ -66,17 +97,17 @@
                 <span th:if="${!vinoHoy.get(tmpInscripcion.id)}" class="badge text-bg-light">Sin registro</span>
             </td>
             <td>
-                <!-- Solo mientras la asistencia esta abierta (30 min antes del inicio hasta la hora de fin) -->
-                <a th:if="${registroAbierto and !vinoHoy.get(tmpInscripcion.id)}"
-                   th:href="@{/asistencia/marcarmanual(idInscripcion=${tmpInscripcion.id})}"
-                   class="btn btn-primary btn-sm"><i class="fa-solid fa-check me-1"></i> Marcar asistencia (manual)</a>
                 <a th:href="@{/qr/codigosinscripcion/{id}(id=${tmpInscripcion.id})}" class="btn btn-dark btn-sm">
                     <i class="fa-solid fa-qrcode me-1"></i> QR</a>
             </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(inscritos)}"><td colspan="5">No hay inscritos</td></tr>
+        <tr th:if="${#lists.isEmpty(inscritos)}"><td colspan="6">No hay inscritos</td></tr>
         </tbody>
     </table>
+    <!-- Solo mientras la asistencia esta abierta (30 min antes del inicio hasta la hora de fin) -->
+    <button th:if="${registroAbierto and !#lists.isEmpty(inscritos)}" type="submit" class="btn btn-primary">
+        <i class="fa-solid fa-list-check me-1"></i> Registrar asistencia de los seleccionados</button>
+    </form>
 
     <h4 class="mt-4">Registros de entrada</h4>
     <table class="table table-bordered table-sm">
@@ -102,5 +133,14 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <!-- JS de la plantilla AdminLTE (boton para ocultar el menu lateral) -->
 <script th:src="@{/adminlte/js/adminlte.min.js}"></script>
+<script>
+    // "Seleccionar todos": marca o desmarca todas las casillas del pase de lista
+    const todos = document.getElementById('seleccionarTodos');
+    if (todos) {
+        todos.addEventListener('change', function () {
+            document.querySelectorAll('.casilla').forEach(casilla => casilla.checked = todos.checked);
+        });
+    }
+</script>
 </body>
 </html>

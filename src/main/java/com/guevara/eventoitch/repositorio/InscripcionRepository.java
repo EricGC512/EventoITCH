@@ -25,6 +25,11 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
     // La inscripcion de UNA persona a UN evento (o null si nunca se ha inscrito)
     Inscripcion findByEventoIdAndEstudianteId(Integer idEvento, Integer idEstudiante);
 
+    // La inscripcion de un evento por el NUMERO DE CONTROL de la persona (o null)
+    // JOIN usuario ... WHERE idEvento = ? AND usuario.numeroControl = ?
+    // (registro rapido de asistencia: se escribe el numero de control y se da Enter)
+    Inscripcion findByEventoIdAndEstudianteNumeroControl(Integer idEvento, String numeroControl);
+
     // Inscripciones de una persona, las mas nuevas primero (para su panel)
     List<Inscripcion> findByEstudianteIdOrderByFechaInscripcionDesc(Integer idEstudiante);
 

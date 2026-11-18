@@ -146,6 +146,40 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
         return null;
     }
 
+    // ===================== REGISTRO RAPIDO POR NUMERO DE CONTROL =====================
+
+    @Override
+    public String registrarPorNumeroControl(Integer idEvento, String numeroControl) {
+        if (numeroControl == null || numeroControl.isBlank()) {
+            return "Escribe el numero de control (o RFC)";
+        }
+        Inscripcion inscripcion = inscripcionService.buscarPorEventoYNumeroControl(idEvento, numeroControl.trim());
+        if (inscripcion == null) {
+            return "Nadie con el numero de control " + numeroControl.trim() + " esta registrado en este evento";
+        }
+        // Mismas reglas que el registro manual (y deja usado su QR de hoy)
+        return registrarManual(inscripcion.getId());
+    }
+
+    // ===================== PASE DE LISTA (VARIOS A LA VEZ) =====================
+
+    @Override
+    public int registrarVarios(List<Integer> idsInscripcion, List<String> errores) {
+        int registrados = 0;
+        if (idsInscripcion == null) {
+            return 0;
+        }
+        for (Integer idInscripcion : idsInscripcion) {
+            String error = registrarManual(idInscripcion);
+            if (error == null) {
+                registrados++;
+            } else {
+                errores.add(error);
+            }
+        }
+        return registrados;
+    }
+
     // ===================== REGLAS EN COMUN =====================
     // Revisa que la persona pueda entrar HOY y guarda la asistencia
     private String registrar(Inscripcion inscripcion, MetodoValidacion metodo) {

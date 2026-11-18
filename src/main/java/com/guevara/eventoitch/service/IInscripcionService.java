@@ -28,6 +28,9 @@ public interface IInscripcionService {
     // La inscripcion de una persona a un evento, o null
     Inscripcion buscarPorEventoYParticipante(Integer idEvento, Integer idUsuario);
 
+    // La inscripcion de un evento por el numero de control de la persona, o null
+    Inscripcion buscarPorEventoYNumeroControl(Integer idEvento, String numeroControl);
+
     // Cuantos lugares del cupo estan ocupados (inscripciones INSCRITO)
     long contarInscritos(Integer idEvento);
 

@@ -51,13 +51,13 @@ public class ParticipanteController {
         return "participante/listarParticipante";
     }
 
-    // URL: /participante/buscarpornombre?nombre=ana
+    // URL: /participante/buscarpornombre?nombre=ana  (busca en nombre, apellidos y numero de control)
     @GetMapping("/buscarpornombre")
     public String buscarPorNombre(@RequestParam("nombre") String nombre, Model model) {
-        List<Usuario> lista = usuarioService.buscarParticipantesPorNombre(nombre);
+        List<Usuario> lista = usuarioService.buscarParticipantes(nombre);
         model.addAttribute("listaParticipante", lista);
         model.addAttribute("sinLeer", contarSinLeer(lista));
-        model.addAttribute("busqueda", "nombre contiene \"" + nombre + "\"");
+        model.addAttribute("busqueda", "nombre, apellidos o numero de control contiene \"" + nombre + "\"");
         return "participante/listarParticipante";
     }
 

@@ -14,8 +14,8 @@ public interface IUsuarioService {
     // Usuarios que se pueden inscribir a un evento: ESTUDIANTE, DOCENTE e INVITADO activos
     List<Usuario> buscarParticipantes();
 
-    // Participantes cuyo nombre contiene el texto
-    List<Usuario> buscarParticipantesPorNombre(String nombre);
+    // Buscador: participantes activos cuyo nombre, apellidos o numero de control contienen el texto
+    List<Usuario> buscarParticipantes(String texto);
 
     // Un usuario por su id (o null si no existe)
     Usuario buscarUsuarioPorId(Integer id);

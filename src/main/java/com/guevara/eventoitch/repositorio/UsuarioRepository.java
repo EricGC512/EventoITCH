@@ -16,7 +16,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     // Para la lista de participantes (estudiantes, docentes e invitados activos)
     List<Usuario> findByTipoUsuarioInAndEstatusOrderByNombreAsc(List<TipoUsuario> tipos, Integer estatus);
 
-    // Busqueda de participantes por nombre (WHERE nombre LIKE '%texto%')
-    List<Usuario> findByTipoUsuarioInAndEstatusAndNombreContaining(List<TipoUsuario> tipos, Integer estatus,
-                                                                   String nombre);
+    // Buscador de participantes: el texto se busca en el nombre, en los apellidos O en el numero de control
+    // WHERE nombre LIKE '%texto%' OR apellidos LIKE '%texto%' OR numeroControl LIKE '%texto%' ORDER BY nombre
+    // (se manda el MISMO texto en los tres parametros; el servicio despues deja solo a los participantes activos)
+    List<Usuario> findByNombreContainingOrApellidosContainingOrNumeroControlContainingOrderByNombreAsc(
+            String nombre, String apellidos, String numeroControl);
 }

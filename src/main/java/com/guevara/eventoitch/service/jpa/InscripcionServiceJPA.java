@@ -80,6 +80,11 @@ public class InscripcionServiceJPA implements IInscripcionService {
     }
 
     @Override
+    public Inscripcion buscarPorEventoYNumeroControl(Integer idEvento, String numeroControl) {
+        return repoInscripcion.findByEventoIdAndEstudianteNumeroControl(idEvento, numeroControl);
+    }
+
+    @Override
     public long contarInscritos(Integer idEvento) {
         return repoInscripcion.countByEventoIdAndEstado(idEvento, EstadoInscripcion.INSCRITO);
     }

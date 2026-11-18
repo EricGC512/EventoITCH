@@ -18,6 +18,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
@@ -88,7 +89,8 @@ public class AsistenciaController {
     }
 
     // ===================== ASISTENCIA DE UN EVENTO =====================
-    // Lista de inscritos con los dias que llevan y un boton para marcar la asistencia de hoy a mano
+    // Lista de inscritos con los dias que llevan, el registro rapido por numero de control
+    // y el pase de lista con casillas para marcar a varios a la vez
     @GetMapping("/asistenciaevento/{idEvento}")
     public String verAsistenciaDeEvento(@PathVariable("idEvento") Integer idEvento, Model model) {
         Evento evento = eventoService.buscarEventoPorId(idEvento);
@@ -123,23 +125,41 @@ public class AsistenciaController {
         return "asistencia/asistenciaEvento";
     }
 
-    // ===================== REGISTRAR MANUAL =====================
-    // URL: /asistencia/marcarmanual?idInscripcion=5
-    @GetMapping("/marcarmanual")
-    public String marcarManual(@RequestParam("idInscripcion") Integer idInscripcion,
-                               RedirectAttributes attributes) {
-        Inscripcion inscripcion = inscripcionService.buscarPorId(idInscripcion);
-        if (inscripcion == null) {
-            return "redirect:/asistencia/listarasistencia";
-        }
-        String error = asistenciaService.registrarManual(idInscripcion);
+    // ===================== REGISTRO RAPIDO POR NUMERO DE CONTROL =====================
+    // El organizador escribe (o lee con un lector de credenciales) el numero de control y da Enter.
+    // Se regresa a la misma pagina, con el cursor listo para el siguiente
+    @PostMapping("/marcarpornumero")
+    public String marcarPorNumero(@RequestParam("idEvento") Integer idEvento,
+                                  @RequestParam("numeroControl") String numeroControl,
+                                  RedirectAttributes attributes) {
+        String error = asistenciaService.registrarPorNumeroControl(idEvento, numeroControl);
         if (error != null) {
             attributes.addFlashAttribute("error", error);
         } else {
-            attributes.addFlashAttribute("msg", "Asistencia de " + inscripcion.getEstudiante().getNombre()
-                    + " registrada de forma manual");
+            Inscripcion inscripcion = inscripcionService.buscarPorEventoYNumeroControl(idEvento, numeroControl.trim());
+            attributes.addFlashAttribute("msg", "Asistencia registrada: " + inscripcion.getEstudiante().getNombre()
+                    + " " + inscripcion.getEstudiante().getApellidos() + " (" + numeroControl.trim() + ")");
         }
-        return "redirect:/asistencia/asistenciaevento/" + inscripcion.getEvento().getId();
+        return "redirect:/asistencia/asistenciaevento/" + idEvento;
+    }
+
+    // ===================== PASE DE LISTA =====================
+    // Llegan los ids de todas las casillas marcadas ("ids") y se registran de una sola vez
+    @PostMapping("/marcarvarios")
+    public String marcarVarios(@RequestParam("idEvento") Integer idEvento,
+                               @RequestParam(value = "ids", required = false) List<Integer> ids,
+                               RedirectAttributes attributes) {
+        if (ids == null || ids.isEmpty()) {
+            attributes.addFlashAttribute("error", "No se selecciono a nadie");
+            return "redirect:/asistencia/asistenciaevento/" + idEvento;
+        }
+        List<String> errores = new LinkedList<String>();
+        int registrados = asistenciaService.registrarVarios(ids, errores);
+        attributes.addFlashAttribute("msg", "Se registro la asistencia de " + registrados + " persona(s)");
+        if (!errores.isEmpty()) {
+            attributes.addFlashAttribute("error", String.join(" | ", errores));
+        }
+        return "redirect:/asistencia/asistenciaevento/" + idEvento;
     }
 
     // ===================== BUSQUEDAS =====================

@@ -7,6 +7,7 @@ import com.guevara.eventoitch.service.IUsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,8 +34,19 @@ public class UsuarioServiceJPA implements IUsuarioService {
     }
 
     @Override
-    public List<Usuario> buscarParticipantesPorNombre(String nombre) {
-        return repoUsuario.findByTipoUsuarioInAndEstatusAndNombreContaining(TIPOS_PARTICIPANTE, 1, nombre.trim());
+    public List<Usuario> buscarParticipantes(String texto) {
+        String buscado = texto.trim();
+        List<Usuario> encontrados = repoUsuario
+                .findByNombreContainingOrApellidosContainingOrNumeroControlContainingOrderByNombreAsc(buscado, buscado, buscado);
+        // De lo que encontro la consulta, solo se quedan los que se pueden inscribir
+        // (estudiantes, docentes e invitados activos; el organizador y los inactivos no)
+        List<Usuario> participantes = new LinkedList<Usuario>();
+        for (Usuario usuario : encontrados) {
+            if (puedeInscribirse(usuario)) {
+                participantes.add(usuario);
+            }
+        }
+        return participantes;
     }
 
     @Override

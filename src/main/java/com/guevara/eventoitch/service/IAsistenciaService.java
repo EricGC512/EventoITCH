@@ -33,6 +33,13 @@ public interface IAsistenciaService {
     // El organizador marca la asistencia a mano. Regresa null si todo bien o el texto del error
     String registrarManual(Integer idInscripcion);
 
+    // Registro rapido: se escribe el numero de control de la persona. Regresa null si todo bien o el error
+    String registrarPorNumeroControl(Integer idEvento, String numeroControl);
+
+    // Pase de lista: registra a todos los seleccionados de una vez. Regresa cuantos se registraron;
+    // los que no se pudieron registrar se agregan a la lista "errores" con su motivo
+    int registrarVarios(List<Integer> idsInscripcion, List<String> errores);
+
     // ---- Busquedas ----
     List<Asistencia> buscarPorNombreEvento(String titulo);
 

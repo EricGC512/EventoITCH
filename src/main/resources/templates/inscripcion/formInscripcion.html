@@ -59,19 +59,53 @@
             <input type="hidden" name="participanteFijo" value="true">
         </div>
 
+        <!-- ===================== BUSCADOR DE PARTICIPANTES =====================
+             En un sistema real hay cientos de estudiantes, asi que en lugar de una lista con todos
+             se busca por nombre, apellido o numero de control -->
         <div class="mb-3" th:if="${participanteFijo == null}">
-            <label for="estudiante" class="form-label">Participante</label>
-            <select class="form-select" id="estudiante" th:field="*{estudiante.id}" required>
-                <option value="">-- Seleccione un participante --</option>
-                <option th:each="tmpUsuario : ${participantes}"
-                        th:value="${tmpUsuario.id}"
-                        th:text="${tmpUsuario.nombre + ' ' + tmpUsuario.apellidos + ' - ' + tmpUsuario.tipoUsuario}"></option>
-            </select>
+            <label for="buscar" class="form-label">Buscar participante</label>
+            <div class="d-flex">
+                <input type="text" class="form-control me-2" id="buscar" name="buscar" th:value="${buscar}"
+                       placeholder="Nombre, apellido o número de control" autofocus>
+                <!-- formaction y formmethod (atributos de HTML) hacen que ESTE boton mande el formulario
+                     por GET a crearinscripcion en lugar de guardar; formnovalidate deja buscar aunque
+                     todavia no se haya elegido el evento. Al dar Enter en la caja se usa este boton -->
+                <button type="submit" class="btn btn-primary text-nowrap"
+                        th:formaction="@{/inscripcion/crearinscripcion}" formmethod="get" formnovalidate>
+                    <i class="fa-solid fa-magnifying-glass me-1"></i> Buscar</button>
+            </div>
             <div class="form-text">Si ya no hay cupo, el participante queda en la lista de espera
-                según el orden en que se inscribió. No aparecen quienes ya están registrados en el evento.</div>
+                según el orden en que se inscribió.</div>
         </div>
 
-        <button type="submit" class="btn btn-primary">Inscribir</button>
+        <!-- Resultados: cada fila tiene su propio boton "Inscribir" que manda el id de esa persona -->
+        <div th:if="${participanteFijo == null and resultados != null}" class="mb-3">
+            <table class="table table-bordered table-hover table-sm">
+                <thead>
+                <tr><th>Nombre</th><th>No. control / RFC</th><th>Tipo</th><th>Acción</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="tmpUsuario : ${resultados}">
+                    <td th:text="${tmpUsuario.nombre + ' ' + tmpUsuario.apellidos}"></td>
+                    <td th:text="${tmpUsuario.numeroControl}"></td>
+                    <td th:text="${tmpUsuario.tipoUsuario}"></td>
+                    <td>
+                        <!-- name="estudiante.id" + value: al presionarlo, Spring llena inscripcion.estudiante.id -->
+                        <button th:if="${!registrados.get(tmpUsuario.id)}" type="submit" class="btn btn-success btn-sm"
+                                name="estudiante.id" th:value="${tmpUsuario.id}">
+                            <i class="fa-solid fa-user-plus me-1"></i> Inscribir</button>
+                        <span th:if="${registrados.get(tmpUsuario.id)}" class="badge text-bg-secondary">Ya está registrado</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(resultados)}">
+                    <td colspan="4">No se encontró ningún participante con "<span th:text="${buscar}"></span>"</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- El boton general solo hace falta cuando la persona ya esta fija -->
+        <button th:if="${participanteFijo != null}" type="submit" class="btn btn-primary">Inscribir</button>
         <!-- Cancelar regresa a la pagina de donde se vino -->
         <a th:if="${participanteFijo != null}" th:href="@{/participante/panelparticipante/{id}(id=${participanteFijo.id})}"
            class="btn btn-secondary">Cancelar</a>
