@@ -14,7 +14,5 @@ public class EventoItchApplication {
         SpringApplication.run(EventoItchApplication.class, args);
     }
 
-    //hola mundo como te mi amigo
 
-    //hola mi amigo güero como estas
 }
