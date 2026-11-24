@@ -1,26 +1,34 @@
 package com.guevara.eventoitch.controller;
 
 import com.guevara.eventoitch.model.Agenda;
+import com.guevara.eventoitch.model.Espacio;
 import com.guevara.eventoitch.model.EstadoDisponibilidad;
 import com.guevara.eventoitch.model.EstadoEvento;
 import com.guevara.eventoitch.model.EstadoInscripcion;
 import com.guevara.eventoitch.model.Evento;
+import com.guevara.eventoitch.model.TipoUsuario;
+import com.guevara.eventoitch.model.Usuario;
 import com.guevara.eventoitch.service.IAgendaService;
+import com.guevara.eventoitch.service.IEspacioService;
 import com.guevara.eventoitch.service.IEventoService;
 import com.guevara.eventoitch.service.IInscripcionService;
+import com.guevara.eventoitch.service.IUsuarioService;
 import com.guevara.eventoitch.util.Utileria;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import org.springframework.format.annotation.DateTimeFormat;
+
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedList;
 import java.util.List;
-import java.time.LocalTime;
 
 // Controlador de la Agenda: los horarios de cada evento.
 // Todas sus rutas empiezan con /agenda
@@ -39,10 +47,18 @@ public class AgendaController {
     @Autowired
     private IInscripcionService inscripcionService;
 
+    // Para el <select> de espacios (el lugar se puede cambiar si el del evento ya esta ocupado)
+    @Autowired
+    private IEspacioService espacioService;
+
+    @Autowired
+    private IUsuarioService usuarioService;
+
     // ===================== LISTAR =====================
     @GetMapping("/listaragenda")
-    public String listar(Model model) {
-        model.addAttribute("listaAgenda", agendaService.buscarTodasAgendas());
+    public String listar(Authentication authentication, Model model) {
+        // el organizador solo ve los horarios de SUS eventos
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarTodasAgendas(), authentication));
         return "agenda/listarAgenda";
     }
 
@@ -52,19 +68,23 @@ public class AgendaController {
     //  - ?idEvento=3 (boton del detalle del evento): el EVENTO queda fijo y al guardar se regresa al evento
     @GetMapping("/crearagenda")
     public String mostrarFormularioCrear(@RequestParam(value = "idEvento", required = false) Integer idEvento,
-                                         Model model) {
+                                         Authentication authentication, Model model) {
         Agenda agenda = new Agenda();
-        // objeto vacio para que th:field pueda llenar evento.id
-        // (el espacio no se pide: el servicio le pone el espacio del evento)
+        // objetos vacios para que th:field pueda llenar evento.id y espacio.id
         Evento evento = new Evento();
         evento.setId(idEvento);
         agenda.setEvento(evento);
+        agenda.setEspacio(new Espacio());
         model.addAttribute("agenda", agenda);
         if (idEvento != null) {
-            model.addAttribute("eventoFijo", eventoService.buscarEventoPorId(idEvento));
+            Evento eventoFijo = eventoService.buscarEventoPorId(idEvento);
+            revisarPermiso(eventoFijo, authentication);
+            model.addAttribute("eventoFijo", eventoFijo);
             model.addAttribute("volver", "evento");
+            // se trae el lugar del evento; se puede cambiar por si ya esta ocupado
+            agenda.setEspacio(eventoFijo.getEspacio());
         }
-        agregarCatalogos(model);
+        agregarCatalogos(model, authentication);
         return "agenda/formAgenda";
     }
 
@@ -72,41 +92,76 @@ public class AgendaController {
     // id vacio -> INSERT | id con valor (campo oculto) -> UPDATE
     // "volver" (campo oculto) = "evento" cuando se llego desde el detalle del evento
     @PostMapping("/guardaragenda")
-    public String guardar(Agenda agenda, BindingResult result, Model model,
+    public String guardar(Agenda agenda, BindingResult result, Model model, Authentication authentication,
                           @RequestParam(value = "volver", required = false) String volver,
                           RedirectAttributes attributes) {
         if (result.hasErrors()) {
             for (ObjectError error : result.getAllErrors()) {
                 System.out.println("Ocurrio un error: " + error.getDefaultMessage());
             }
-            agregarCatalogosConEventoFijo(model, agenda, volver);
+            agregarCatalogosConEventoFijo(model, agenda, volver, authentication);
             return "agenda/formAgenda";
         }
 
-        // Al EDITAR guardo las fechas y horas de ANTES, para saber si cambiaron.
+        // El organizador solo agenda SUS eventos
+        Evento evento = null;
+        if (agenda.getEvento() != null && agenda.getEvento().getId() != null) {
+            evento = eventoService.buscarEventoPorId(agenda.getEvento().getId());
+        }
+        if (evento != null) {
+            revisarPermiso(evento, authentication);
+        }
+
+        // Al EDITAR guardo las fechas, horas y el lugar de ANTES, para saber si cambiaron.
         // (se copian a variables porque al guardar, el objeto que viene de la BD se actualiza)
         String horarioAnterior = null;
+        Boolean finDeSemanaAnterior = false;
         if (agenda.getId() != null) {
             Agenda original = agendaService.buscarAgendaPorId(agenda.getId());
             if (original != null) {
                 horarioAnterior = original.getFechaInicio() + " " + original.getFechaFin() + " "
                         + original.getHoraInicio() + " " + original.getHoraFin();
+                finDeSemanaAnterior = original.getPermitirFinDeSemana();
             }
+        }
+        Integer espacioAnterior = evento != null && evento.getEspacio() != null ? evento.getEspacio().getId() : null;
+        EstadoEvento estadoAnterior = evento != null ? evento.getEstado() : null;
+
+        // Solo el ADMINISTRADOR puede habilitar sabados y domingos.
+        // Si es el organizador, se deja como estaba (aunque alguien mande la casilla marcada)
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
+        if (!yo.esTipo(TipoUsuario.ADMINISTRADOR)) {
+            agenda.setPermitirFinDeSemana(finDeSemanaAnterior);
         }
 
         // El servicio valida evento, espacio, fechas, horas y TRASLAPE
         String error = agendaService.guardarAgenda(agenda);
         if (error != null) {
             model.addAttribute("error", error);
-            agregarCatalogosConEventoFijo(model, agenda, volver);
+            agregarCatalogosConEventoFijo(model, agenda, volver, authentication);
             return "agenda/formAgenda";
         }
 
-        // Si cambio la fecha o la hora, se avisa a los inscritos y a la lista de espera
         String horarioNuevo = agenda.getFechaInicio() + " " + agenda.getFechaFin() + " "
                 + agenda.getHoraInicio() + " " + agenda.getHoraFin();
-        if (horarioAnterior != null && !horarioAnterior.equals(horarioNuevo)) {
-            inscripcionService.avisarCambioDeHorario(agenda.getEvento(), agenda);
+        boolean cambioHorario = horarioAnterior != null && !horarioAnterior.equals(horarioNuevo);
+        boolean cambioLugar = espacioAnterior != null && !espacioAnterior.equals(agenda.getEspacio().getId());
+
+        if (estadoAnterior == EstadoEvento.EN_RIESGO && (cambioLugar || cambioHorario)) {
+            // Evento en riesgo por el clima: el organizador decidio cambiarlo de lugar o reprogramarlo.
+            // El evento cambia de estado y actualizarPorCambioDeEvento avisa a los inscritos
+            Evento cambiado = agenda.getEvento();
+            cambiado.setEstado(cambioLugar ? EstadoEvento.CAMBIO_UBICACION : EstadoEvento.REPROGRAMADO);
+            eventoService.actualizar(cambiado);
+            inscripcionService.actualizarPorCambioDeEvento(cambiado, estadoAnterior, cambiado.getCupoMaximo());
+        } else {
+            // Si cambio la fecha o la hora, o el lugar, se avisa a los inscritos y a la lista de espera
+            if (cambioHorario) {
+                inscripcionService.avisarCambioDeHorario(agenda.getEvento(), agenda);
+            }
+            if (cambioLugar) {
+                inscripcionService.avisarCambioDeLugar(agenda.getEvento());
+            }
         }
 
         System.out.println("Agenda guardada: " + agenda);
@@ -114,6 +169,9 @@ public class AgendaController {
         // Se regresa a la pagina de donde se vino
         if ("evento".equals(volver)) {
             return "redirect:/evento/detalleevento/" + agenda.getEvento().getId();
+        }
+        if ("clima".equals(volver)) {
+            return "redirect:/clima/listarclima";
         }
         return "redirect:/agenda/listaragenda";
     }
@@ -124,33 +182,45 @@ public class AgendaController {
     @GetMapping("/editaragenda/{id}")
     public String mostrarFormularioEditar(@PathVariable("id") Integer id,
                                           @RequestParam(value = "volver", required = false) String volver,
-                                          Model model) {
+                                          Authentication authentication, Model model) {
         Agenda agenda = agendaService.buscarAgendaPorId(id);
         if (agenda == null) {
             return "redirect:/agenda/listaragenda";
         }
+        revisarPermiso(agenda.getEvento(), authentication);
         model.addAttribute("agenda", agenda);
         model.addAttribute("eventoFijo", agenda.getEvento());
         model.addAttribute("volver", volver);
-        agregarCatalogos(model);
+        agregarCatalogos(model, authentication);
         // se reutiliza el mismo formulario de alta, ya con los datos cargados
         return "agenda/formAgenda";
     }
 
     // ===================== DETALLE =====================
     @GetMapping("/detalleagenda/{id}")
-    public String verDetalle(@PathVariable("id") Integer id, Model model) {
-        model.addAttribute("agenda", agendaService.buscarAgendaPorId(id));
+    public String verDetalle(@PathVariable("id") Integer id, Authentication authentication, Model model) {
+        Agenda agenda = agendaService.buscarAgendaPorId(id);
+        if (agenda != null) {
+            revisarPermiso(agenda.getEvento(), authentication);
+            // dias en que si hay evento, con el nombre del dia (para ver cuales fines de semana se saltan)
+            List<String> dias = new LinkedList<String>();
+            for (LocalDate dia : agenda.getDiasDelEvento()) {
+                dias.add(Utileria.formatoFechaConDia(dia));
+            }
+            model.addAttribute("dias", dias);
+        }
+        model.addAttribute("agenda", agenda);
         return "agenda/detalleAgenda";
     }
 
     // ===================== ELIMINAR (borrado REAL) =====================
     @GetMapping("/eliminaragenda")
-    public String eliminar(@RequestParam("id") Integer id, RedirectAttributes attributes) {
+    public String eliminar(@RequestParam("id") Integer id, Authentication authentication, RedirectAttributes attributes) {
         // Si el evento ya tiene personas inscritas o en lista de espera, su horario no se borra:
         // se quedarian registradas a un evento sin fecha. En ese caso se edita el horario
         Agenda agenda = agendaService.buscarAgendaPorId(id);
         if (agenda != null) {
+            revisarPermiso(agenda.getEvento(), authentication);
             Integer idEvento = agenda.getEvento().getId();
             if (inscripcionService.contarInscritos(idEvento) > 0
                     || !inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.EN_LISTA_ESPERA).isEmpty()) {
@@ -173,8 +243,8 @@ public class AgendaController {
     // 1) Fecha especifica -> /agenda/buscarporfecha?fecha=2026-11-03
     @GetMapping("/buscarporfecha")
     public String buscarPorFecha(@RequestParam("fecha") @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate fecha,
-                                 Model model) {
-        model.addAttribute("listaAgenda", agendaService.buscarPorFecha(fecha));
+                                 Authentication authentication, Model model) {
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarPorFecha(fecha), authentication));
         model.addAttribute("busqueda", "fecha = " + Utileria.formatoFecha(fecha));
         return "agenda/listarAgenda";
     }
@@ -184,14 +254,14 @@ public class AgendaController {
     public String buscarPorRangoFechas(
             @RequestParam("fechaInicio") @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate fechaInicio,
             @RequestParam("fechaFin") @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate fechaFin,
-            Model model) {
+            Authentication authentication, Model model) {
         // Si las escribieron al reves (fin antes que inicio), las intercambiamos
         if (fechaFin.isBefore(fechaInicio)) {
             LocalDate temporal = fechaInicio;
             fechaInicio = fechaFin;
             fechaFin = temporal;
         }
-        model.addAttribute("listaAgenda", agendaService.buscarPorRangoFechas(fechaInicio, fechaFin));
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarPorRangoFechas(fechaInicio, fechaFin), authentication));
         model.addAttribute("busqueda", "fechas del " + Utileria.formatoFecha(fechaInicio) + " al " + Utileria.formatoFecha(fechaFin));
         return "agenda/listarAgenda";
     }
@@ -200,8 +270,8 @@ public class AgendaController {
     //    Muestra los horarios que estan ocurriendo a esa hora
     @GetMapping("/buscarporhora")
     public String buscarPorHora(@RequestParam("hora") @DateTimeFormat(pattern = "HH:mm") LocalTime hora,
-                                Model model) {
-        model.addAttribute("listaAgenda", agendaService.buscarPorHora(hora));
+                                Authentication authentication, Model model) {
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarPorHora(hora), authentication));
         model.addAttribute("busqueda", "horarios en curso a las " + hora);
         return "agenda/listarAgenda";
     }
@@ -212,40 +282,62 @@ public class AgendaController {
     public String buscarPorRangoHoras(
             @RequestParam("horaDesde") @DateTimeFormat(pattern = "HH:mm") LocalTime horaDesde,
             @RequestParam("horaHasta") @DateTimeFormat(pattern = "HH:mm") LocalTime horaHasta,
-            Model model) {
+            Authentication authentication, Model model) {
         // Igual que con las fechas: si vienen al reves, se intercambian
         if (horaHasta.isBefore(horaDesde)) {
             LocalTime temporal = horaDesde;
             horaDesde = horaHasta;
             horaHasta = temporal;
         }
-        model.addAttribute("listaAgenda", agendaService.buscarPorRangoHoras(horaDesde, horaHasta));
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarPorRangoHoras(horaDesde, horaHasta), authentication));
         model.addAttribute("busqueda", "horarios que inician entre " + horaDesde + " y " + horaHasta);
         return "agenda/listarAgenda";
     }
 
     // 5) Nombre del evento -> /agenda/buscarporevento?nombre=torneo
     @GetMapping("/buscarporevento")
-    public String buscarPorEvento(@RequestParam("nombre") String nombre, Model model) {
-        model.addAttribute("listaAgenda", agendaService.buscarPorNombreEvento(nombre));
+    public String buscarPorEvento(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarPorNombreEvento(nombre), authentication));
         model.addAttribute("busqueda", "evento contiene \"" + nombre + "\"");
         return "agenda/listarAgenda";
     }
 
     // 6) Espacio -> /agenda/buscarporespacio?nombre=sala
     @GetMapping("/buscarporespacio")
-    public String buscarPorEspacio(@RequestParam("nombre") String nombre, Model model) {
-        model.addAttribute("listaAgenda", agendaService.buscarPorEspacio(nombre));
+    public String buscarPorEspacio(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
+        model.addAttribute("listaAgenda", soloLosQuePuedeVer(agendaService.buscarPorEspacio(nombre), authentication));
         model.addAttribute("busqueda", "espacio contiene \"" + nombre + "\"");
         return "agenda/listarAgenda";
     }
-    // ===================== METODO DE APOYO =====================
-    // Manda los eventos y los estados (OCUPADO / DISPONIBLE) para los <select>
-    // Para el <select> de eventos solo se mandan los que todavia NO tienen horario
+    // ===================== METODOS DE APOYO =====================
+
+    // El organizador solo puede ver y manejar los horarios de SUS eventos; si no, "No tienes acceso"
+    private void revisarPermiso(Evento evento, Authentication authentication) {
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
+        if (!eventoService.puedeAdministrar(evento, yo)) {
+            throw new AccessDeniedException("Este evento no es tuyo");
+        }
+    }
+
+    // De una lista de horarios, deja solo los de eventos que el usuario puede administrar
+    private List<Agenda> soloLosQuePuedeVer(List<Agenda> lista, Authentication authentication) {
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
+        List<Agenda> visibles = new LinkedList<Agenda>();
+        for (Agenda agenda : lista) {
+            if (eventoService.puedeAdministrar(agenda.getEvento(), yo)) {
+                visibles.add(agenda);
+            }
+        }
+        return visibles;
+    }
+
+    // Manda los eventos, los espacios y los estados (OCUPADO / DISPONIBLE) para los <select>.
+    // Para el <select> de eventos solo se mandan los del usuario que todavia NO tienen horario
     // (cada evento tiene uno) y que no estan cancelados ni finalizados
-    private void agregarCatalogos(Model model) {
+    private void agregarCatalogos(Model model, Authentication authentication) {
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
         List<Evento> sinHorario = new LinkedList<Evento>();
-        for (Evento evento : eventoService.buscarTodosEventos()) {
+        for (Evento evento : eventoService.buscarEventosQuePuedeAdministrar(yo)) {
             if (evento.getEstado() == EstadoEvento.CANCELADO || evento.getEstado() == EstadoEvento.FINALIZADO) {
                 continue;
             }
@@ -254,17 +346,19 @@ public class AgendaController {
             }
         }
         model.addAttribute("eventos", sinHorario);
+        // Solo espacios activos y DISPONIBLES
+        model.addAttribute("espacios", espacioService.buscarEspaciosDisponibles());
         model.addAttribute("estados", EstadoDisponibilidad.values());
     }
 
     // Cuando el formulario regresa con un error: si el evento venia fijo (al editar o desde el detalle
     // del evento), se vuelve a mostrar fijo y se conserva a donde regresar
-    private void agregarCatalogosConEventoFijo(Model model, Agenda agenda, String volver) {
-        if ((agenda.getId() != null || "evento".equals(volver))
+    private void agregarCatalogosConEventoFijo(Model model, Agenda agenda, String volver, Authentication authentication) {
+        if ((agenda.getId() != null || "evento".equals(volver) || "clima".equals(volver))
                 && agenda.getEvento() != null && agenda.getEvento().getId() != null) {
             model.addAttribute("eventoFijo", eventoService.buscarEventoPorId(agenda.getEvento().getId()));
         }
         model.addAttribute("volver", volver);
-        agregarCatalogos(model);
+        agregarCatalogos(model, authentication);
     }
 }

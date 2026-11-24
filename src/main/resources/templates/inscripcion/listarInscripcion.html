@@ -59,7 +59,7 @@
             <td th:text="${tmpInscripcion.id}"></td>
             <td th:text="${tmpInscripcion.evento.titulo}"></td>
             <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
-            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario.nombre}"></td>
             <!-- #temporals.format da formato a fechas de Java (LocalDateTime) -->
             <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
             <td>

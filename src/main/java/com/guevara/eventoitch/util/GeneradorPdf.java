@@ -3,6 +3,7 @@ package com.guevara.eventoitch.util;
 import com.guevara.eventoitch.model.Agenda;
 import com.guevara.eventoitch.model.Constancia;
 import com.guevara.eventoitch.model.Evento;
+import com.guevara.eventoitch.model.Reporte;
 import com.guevara.eventoitch.model.Usuario;
 import org.openpdf.text.Document;
 import org.openpdf.text.Element;
@@ -25,7 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * Genera con OpenPDF la constancia de participacion de un evento.
+ * Genera con OpenPDF la constancia de participacion de un evento y los reportes.
  * El PDF se arma en memoria (ByteArrayOutputStream) y se regresa como arreglo de bytes;
  * el servicio de constancias es el que lo guarda en la carpeta de PDF.
  */
@@ -100,7 +101,7 @@ public class GeneradorPdf {
                 + (evento.getCategoria() != null ? ", de la categoría " + evento.getCategoria().getNombre() : "")
                 + ", realizado en " + evento.getEspacio().getNombre() + " " + describirFechas(agenda)
                 + ", de " + agenda.getHoraInicio() + " a " + agenda.getHoraFin() + " horas, con asistencia a "
-                + (diasAsistidos == 1 ? "su único día." : "los " + diasAsistidos + " días del evento.");
+                + describirAsistencia(diasAsistidos, agenda.getTotalDias());
         Paragraph descripcion = centrado(texto, TEXTO, 0, 14);
         descripcion.setIndentationLeft(40);
         descripcion.setIndentationRight(40);
@@ -119,6 +120,64 @@ public class GeneradorPdf {
         documento.add(centrado("Folio: " + constancia.getFolioUnico() + "   |   Generada por EventoITCH", PIE, 0, 0));
 
         // 12. Al cerrar el documento se terminan de escribir los bytes del PDF
+        documento.close();
+        return salida.toByteArray();
+    }
+
+    // ===================== REPORTES =====================
+    private static final Font ENCABEZADO = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Font.NORMAL, Color.WHITE);
+    private static final Font CELDA = FontFactory.getFont(FontFactory.HELVETICA, 10, Font.NORMAL, Color.BLACK);
+
+    /**
+     * Arma el PDF de un reporte: logos, titulo, filtros y una tabla con los datos.
+     * Hoja carta ACOSTADA para que quepan todas las columnas
+     */
+    public static byte[] generarReporte(Reporte reporte) {
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        Document documento = new Document(PageSize.LETTER.rotate(), 40, 40, 30, 30);
+        PdfWriter.getInstance(documento, salida);
+        documento.addTitle("Reporte " + reporte.getId());
+        documento.addAuthor("EventoITCH");
+        documento.open();
+
+        // Logos (igual que en la constancia)
+        PdfPTable logos = new PdfPTable(2);
+        logos.setWidthPercentage(100);
+        logos.addCell(celdaLogo("/static/images/logo-tecnm.png", Element.ALIGN_LEFT));
+        logos.addCell(celdaLogo("/static/images/logo-itch.png", Element.ALIGN_RIGHT));
+        documento.add(logos);
+
+        documento.add(centrado("Instituto Tecnológico de Chilpancingo", PLANTEL, 0, 4));
+        documento.add(centrado("REPORTE: " + reporte.getTipoReporte().name().replace("_", " "), INSTITUCION, 0, 4));
+        documento.add(centrado(reporte.getParametrosFiltro(), DATO, 0, 2));
+        documento.add(centrado("Generado el " + reporte.getFechaGeneracion().toLocalDate().format(FECHA_LARGA)
+                + " por " + reporte.getUsuario().getNombre() + " " + reporte.getUsuario().getApellidos(), DATO, 0, 12));
+
+        // Tabla: una columna por cada encabezado. La fila de encabezados va en azul con letra blanca
+        String[] encabezados = reporte.getEncabezados();
+        PdfPTable tabla = new PdfPTable(encabezados.length);
+        tabla.setWidthPercentage(100);
+        for (String encabezado : encabezados) {
+            PdfPCell celda = new PdfPCell(new Phrase(encabezado, ENCABEZADO));
+            celda.setBackgroundColor(AZUL);
+            celda.setPadding(5);
+            tabla.addCell(celda);
+        }
+        for (String[] fila : reporte.getFilas()) {
+            for (String dato : fila) {
+                PdfPCell celda = new PdfPCell(new Phrase(dato, CELDA));
+                celda.setPadding(4);
+                tabla.addCell(celda);
+            }
+        }
+        if (reporte.getFilas().isEmpty()) {
+            PdfPCell vacia = new PdfPCell(new Phrase("No hay eventos en ese rango de fechas", CELDA));
+            vacia.setColspan(encabezados.length);
+            tabla.addCell(vacia);
+        }
+        documento.add(tabla);
+
+        documento.add(centrado("Generado por EventoITCH", PIE, 14, 0));
         documento.close();
         return salida.toByteArray();
     }
@@ -161,5 +220,17 @@ public class GeneradorPdf {
             return "del " + inicio.getDayOfMonth() + " al " + fin.format(FECHA_LARGA);
         }
         return "del " + inicio.format(FECHA_LARGA) + " al " + fin.format(FECHA_LARGA);
+    }
+
+    // "su único día." / "los 4 días del evento." / "3 de los 4 días del evento."
+    // (el organizador puede pedir menos del 100% de asistencia, asi que no siempre fueron todos los dias)
+    private static String describirAsistencia(long diasAsistidos, long totalDias) {
+        if (totalDias == 1) {
+            return "su único día.";
+        }
+        if (diasAsistidos >= totalDias) {
+            return "los " + totalDias + " días del evento.";
+        }
+        return diasAsistidos + " de los " + totalDias + " días del evento.";
     }
 }

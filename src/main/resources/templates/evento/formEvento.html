@@ -69,7 +69,14 @@
             </select>
         </div>
 
-        <div class="mb-3">
+        <!-- El ORGANIZADOR crea los eventos a su nombre: su nombre sale fijo y su id viaja oculto.
+             El ADMINISTRADOR elige al organizador -->
+        <div class="mb-3" th:if="${usuarioSesion.esTipo('ORGANIZADOR')}">
+            <label for="organizadorTexto" class="form-label">Organizador</label>
+            <input type="text" class="form-control bg-body-secondary" id="organizadorTexto" readonly
+                   th:value="${usuarioSesion.nombre + ' ' + usuarioSesion.apellidos}">
+        </div>
+        <div class="mb-3" th:unless="${usuarioSesion.esTipo('ORGANIZADOR')}">
             <label for="organizador" class="form-label">Organizador</label>
             <select class="form-select" id="organizador" th:field="*{organizador.id}" required>
                 <option value="">-- Seleccione un organizador --</option>
@@ -82,6 +89,14 @@
         <div class="mb-3">
             <label for="cupoMaximo" class="form-label">Cupo maximo</label>
             <input type="number" class="form-control" id="cupoMaximo" th:field="*{cupoMaximo}" min="1" required>
+        </div>
+
+        <!-- Lo decide el organizador o el administrador: la asistencia minima para recibir la constancia -->
+        <div class="mb-3">
+            <label for="porcentajeAsistencia" class="form-label">Asistencia mínima para la constancia (%)</label>
+            <input type="number" class="form-control" id="porcentajeAsistencia" th:field="*{porcentajeAsistencia}"
+                   min="1" max="100" required>
+            <div class="form-text">Por ejemplo, con 75% en un evento de 4 días se necesitan 3 días. 100% = todos los días.</div>
         </div>
 
         <!-- El estado solo se cambia al editar. Un evento nuevo nace PROGRAMADO -->

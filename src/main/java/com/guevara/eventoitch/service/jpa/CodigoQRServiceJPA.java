@@ -31,6 +31,10 @@ public class CodigoQRServiceJPA implements ICodigoQRService {
     @Value("${eventoitch.url.base}")
     private String urlBase;
 
+    // Clave secreta para armar el codigo del QR de cada evento (application.properties)
+    @Value("${eventoitch.qr.clave}")
+    private String claveQR;
+
     @Override
     public List<CodigoQR> obtenerCodigosDeInscripcion(Inscripcion inscripcion) {
         List<CodigoQR> codigos = new LinkedList<CodigoQR>();
@@ -44,10 +48,9 @@ public class CodigoQRServiceJPA implements ICodigoQRService {
             return codigos;
         }
 
-        // Recorro los dias del evento, del primero al ultimo.
-        // plusDays(1) = el dia siguiente
-        LocalDate dia = agenda.getFechaInicio();
-        while (!dia.isAfter(agenda.getFechaFin())) {
+        // Recorro los dias del evento, del primero al ultimo
+        // (los sabados y domingos que no son dias del evento no tienen QR)
+        for (LocalDate dia : agenda.getDiasDelEvento()) {
             CodigoQR codigo = repoCodigoQR.findByInscripcionIdAndFechaValida(inscripcion.getId(), dia);
             LocalDateTime vence = LocalDateTime.of(dia, agenda.getHoraFin());
 
@@ -85,7 +88,6 @@ public class CodigoQRServiceJPA implements ICodigoQRService {
                 }
             }
             codigos.add(codigo);
-            dia = dia.plusDays(1);
         }
         return codigos;
     }
@@ -103,5 +105,16 @@ public class CodigoQRServiceJPA implements ICodigoQRService {
     @Override
     public void guardar(CodigoQR codigoQR) {
         repoCodigoQR.save(codigoQR);
+    }
+
+    @Override
+    public String codigoDelEvento(Integer idEvento, LocalDate dia) {
+        return GeneradorQR.generarCodigoDelEvento(idEvento, dia.toString(), claveQR);
+    }
+
+    @Override
+    public String imagenQRDelEvento(Integer idEvento, LocalDate dia) {
+        return GeneradorQR.generarImagenBase64(urlBase + "/asistencia/registrarme/" + idEvento + "/"
+                + codigoDelEvento(idEvento, dia));
     }
 }

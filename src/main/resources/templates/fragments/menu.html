@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head>
     <meta charset="UTF-8">
     <title>menu</title>
@@ -8,7 +8,10 @@
 
 <!-- Menu con la plantilla AdminLTE 4: barra superior + menu lateral.
      th:block agrupa los DOS elementos en un solo fragmento, asi cada pagina
-     los sigue incluyendo con la misma linea de siempre: th:replace="~{fragments/menu :: menu}" -->
+     los sigue incluyendo con la misma linea de siempre: th:replace="~{fragments/menu :: menu}"
+     El menu lateral se le muestra a TODOS (igual que en EmpleosMVC): si alguien entra a una opcion
+     que su tipo de usuario no tiene, aparece la pagina "No tienes acceso" (templates/error/403.html).
+     Que tipo de usuario puede entrar a cada pagina se revisa en DatabaseWebSecurity -->
 <th:block th:fragment="menu">
 
     <!-- Barra superior -->
@@ -22,20 +25,46 @@
                     </a>
                 </li>
                 <li class="nav-item d-none d-md-block">
-                    <a th:href="@{/evento/listarevento}" class="nav-link">Inicio</a>
+                    <a th:href="@{/}" class="nav-link">Inicio</a>
                 </li>
             </ul>
-            <ul class="navbar-nav ms-auto">
-                <li class="nav-item d-none d-md-block">
+            <ul class="navbar-nav ms-auto align-items-center">
+                <li class="nav-item d-none d-lg-block">
                     <span class="nav-link">Instituto Tecnologico de Chilpancingo</span>
                 </li>
-                <!-- Campana: avisos sin leer de todo el sistema (lo calcula RevisionAdvice) -->
-                <li class="nav-item">
+
+                <!-- Sin iniciar sesion: Ingresar y Registrarse -->
+                <li class="nav-item" sec:authorize="isAnonymous()">
+                    <a class="btn btn-primary btn-sm me-2" th:href="@{/login}">Ingresar</a>
+                </li>
+                <li class="nav-item" sec:authorize="isAnonymous()">
+                    <a class="btn btn-outline-primary btn-sm" th:href="@{/registro}">Registrarse</a>
+                </li>
+
+                <!-- Campana: avisos sin leer del usuario (lo calcula RevisionAdvice) -->
+                <li class="nav-item" sec:authorize="isAuthenticated()">
                     <a th:href="@{/notificacion/listarnotificacion}" class="nav-link" title="Notificaciones">
                         <i class="fa-solid fa-bell"></i>
                         <span th:if="${notificacionesSinLeer != null and notificacionesSinLeer > 0}"
                               class="badge text-bg-danger" th:text="${notificacionesSinLeer}"></span>
                     </a>
+                </li>
+
+                <!-- Con sesion: foto circular, nombre y tipo de usuario (UsuarioSesionAdvice), y el boton Salir -->
+                <li class="nav-item d-flex align-items-center" sec:authorize="isAuthenticated()">
+                    <div class="d-flex align-items-center me-2" th:if="${usuarioSesion != null}">
+                        <img th:src="@{/logos/{f}(f=${usuarioSesion.fotografia != null ? usuarioSesion.fotografia : 'noImagen.jpg'})}"
+                             class="rounded-circle border me-2" width="36" height="36" style="object-fit: cover;" alt="Foto de perfil">
+                        <div class="lh-1">
+                            <div class="small fw-bold" th:text="${usuarioSesion.nombre + ' ' + usuarioSesion.apellidos}"></div>
+                            <div class="small text-body-secondary" th:text="${usuarioSesion.tipoUsuario.nombre}"></div>
+                        </div>
+                    </div>
+                    <!-- con una pagina de login propia, Spring ya no muestra la confirmacion de /logout;
+                         por eso se cierra sesion con un formulario POST (th:action agrega el token CSRF) -->
+                    <form th:action="@{/logout}" method="post" class="m-0">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Salir</button>
+                    </form>
                 </li>
             </ul>
         </div>
@@ -44,7 +73,7 @@
     <!-- Menu lateral (oscuro) -->
     <aside class="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
         <div class="sidebar-brand">
-            <a th:href="@{/evento/listarevento}" class="brand-link">
+            <a th:href="@{/}" class="brand-link">
                 <i class="fa-solid fa-calendar-check me-2"></i>
                 <span class="brand-text fw-light">EventoITCH</span>
             </a>
@@ -52,11 +81,123 @@
         <div class="sidebar-wrapper">
             <nav class="mt-2" aria-label="Menu principal">
                 <ul class="nav sidebar-menu flex-column">
-                    <li class="nav-header">MODULOS</li>
+
+                    <li class="nav-header">EVENTOS</li>
+                    <li class="nav-item">
+                        <a th:href="@{/}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-house"></i>
+                            <p>Eventos presentes y futuros</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/clima/listarclima}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-cloud-sun-rain"></i>
+                            <p>Alertas de clima</p>
+                        </a>
+                    </li>
+
+                    <li class="nav-header">MI ESPACIO</li>
+                    <li class="nav-item">
+                        <a th:href="@{/mi/inscripciones}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-qrcode"></i>
+                            <p>Mis inscripciones y QR</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/mi/asistencias}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-clipboard-check"></i>
+                            <p>Mis asistencias</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/mi/constancias}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-file-pdf"></i>
+                            <p>Mis constancias</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/notificacion/listarnotificacion}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-bell"></i>
+                            <p>Notificaciones
+                                <span th:if="${notificacionesSinLeer != null and notificacionesSinLeer > 0}"
+                                      class="badge text-bg-danger ms-1" th:text="${notificacionesSinLeer}"></span>
+                            </p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/asistencia/estudiantes}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-user-graduate"></i>
+                            <p>Asistencia de alumnos</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/solicitudorganizador/solicitar}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-hand"></i>
+                            <p>Quiero ser organizador</p>
+                        </a>
+                    </li>
+
+                    <li class="nav-header">ORGANIZACION</li>
                     <li class="nav-item">
                         <a th:href="@{/evento/listarevento}" class="nav-link">
                             <i class="nav-icon fa-solid fa-calendar-days"></i>
                             <p>Eventos</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/agenda/listaragenda}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-clock"></i>
+                            <p>Agenda</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/inscripcion/listarinscripcion}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-user-plus"></i>
+                            <p>Inscripciones</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/inscripcion/solicitudes}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-envelope-open-text"></i>
+                            <p>Solicitudes de inscripción</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/participante/listarparticipante}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-users"></i>
+                            <p>Participantes</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/asistencia/listarasistencia}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-list-check"></i>
+                            <p>Asistencia</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/constancia/listarconstancia}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-award"></i>
+                            <p>Constancias</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/reporte/listarreporte}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-chart-column"></i>
+                            <p>Reportes</p>
+                        </a>
+                    </li>
+
+                    <li class="nav-header">ADMINISTRACION</li>
+                    <li class="nav-item">
+                        <a th:href="@{/usuario/listarusuario}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-user-gear"></i>
+                            <p>Usuarios</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a th:href="@{/solicitudorganizador/listar}" class="nav-link">
+                            <i class="nav-icon fa-solid fa-user-tie"></i>
+                            <p>Solicitudes de organizador</p>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -69,46 +210,6 @@
                         <a th:href="@{/espacio/listarespacio}" class="nav-link">
                             <i class="nav-icon fa-solid fa-building"></i>
                             <p>Espacios</p>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a th:href="@{/agenda/listaragenda}" class="nav-link">
-                            <i class="nav-icon fa-solid fa-clock"></i>
-                            <p>Agenda</p>
-                        </a>
-                    </li>
-                    <li class="nav-header">PARTICIPACION</li>
-                    <li class="nav-item">
-                        <a th:href="@{/participante/listarparticipante}" class="nav-link">
-                            <i class="nav-icon fa-solid fa-users"></i>
-                            <p>Participantes</p>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a th:href="@{/inscripcion/listarinscripcion}" class="nav-link">
-                            <i class="nav-icon fa-solid fa-user-plus"></i>
-                            <p>Inscripciones</p>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a th:href="@{/asistencia/listarasistencia}" class="nav-link">
-                            <i class="nav-icon fa-solid fa-qrcode"></i>
-                            <p>Asistencia</p>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a th:href="@{/constancia/listarconstancia}" class="nav-link">
-                            <i class="nav-icon fa-solid fa-file-pdf"></i>
-                            <p>Constancias</p>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a th:href="@{/notificacion/listarnotificacion}" class="nav-link">
-                            <i class="nav-icon fa-solid fa-bell"></i>
-                            <p>Notificaciones
-                                <span th:if="${notificacionesSinLeer != null and notificacionesSinLeer > 0}"
-                                      class="badge text-bg-danger ms-1" th:text="${notificacionesSinLeer}"></span>
-                            </p>
                         </a>
                     </li>
                 </ul>

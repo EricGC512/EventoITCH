@@ -9,6 +9,8 @@ import com.guevara.eventoitch.service.IEventoService;
 import com.guevara.eventoitch.service.IInscripcionService;
 import com.guevara.eventoitch.service.IUsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -41,8 +43,9 @@ public class InscripcionController {
 
     // ===================== LISTAR =====================
     @GetMapping("/listarinscripcion")
-    public String listar(Model model) {
-        List<Inscripcion> lista = inscripcionService.buscarTodas();
+    public String listar(Authentication authentication, Model model) {
+        // el organizador solo ve las inscripciones de SUS eventos
+        List<Inscripcion> lista = soloLosQuePuedeVer(inscripcionService.buscarTodas(), authentication);
         model.addAttribute("listaInscripcion", lista);
         model.addAttribute("posiciones", calcularPosiciones(lista));
         model.addAttribute("bajas", calcularBajas(lista));
@@ -63,7 +66,7 @@ public class InscripcionController {
                                          @RequestParam(value = "evento.id", required = false) Integer eventoElegido,
                                          @RequestParam(value = "eventoFijo", required = false) Boolean eventoFijo,
                                          @RequestParam(value = "buscar", required = false) String buscar,
-                                         Model model) {
+                                         Authentication authentication, Model model) {
         // Al buscar, el evento fijo viaja en el campo oculto evento.id
         if (idEvento == null && Boolean.TRUE.equals(eventoFijo)) {
             idEvento = eventoElegido;
@@ -78,7 +81,10 @@ public class InscripcionController {
         inscripcion.setEvento(evento);
         inscripcion.setEstudiante(usuario);
         model.addAttribute("inscripcion", inscripcion);
-        agregarCatalogos(model, idEvento, idUsuario);
+        if (idEvento != null) {
+            revisarPermiso(eventoService.buscarEventoPorId(idEvento), authentication);
+        }
+        agregarCatalogos(model, idEvento, idUsuario, authentication);
         agregarResultados(model, buscar, evento.getId());
         return "inscripcion/formInscripcion";
     }
@@ -91,8 +97,12 @@ public class InscripcionController {
                           @RequestParam(value = "eventoFijo", required = false) Boolean eventoFijo,
                           @RequestParam(value = "participanteFijo", required = false) Boolean participanteFijo,
                           @RequestParam(value = "buscar", required = false) String buscar,
-                          RedirectAttributes attributes) {
+                          Authentication authentication, RedirectAttributes attributes) {
         Integer idEvento = inscripcion.getEvento() != null ? inscripcion.getEvento().getId() : null;
+        // el organizador solo inscribe personas en SUS eventos
+        if (idEvento != null) {
+            revisarPermiso(eventoService.buscarEventoPorId(idEvento), authentication);
+        }
         Integer idUsuario = inscripcion.getEstudiante() != null ? inscripcion.getEstudiante().getId() : null;
         Integer idEventoFijo = Boolean.TRUE.equals(eventoFijo) ? idEvento : null;
         Integer idUsuarioFijo = Boolean.TRUE.equals(participanteFijo) ? idUsuario : null;
@@ -101,7 +111,7 @@ public class InscripcionController {
             for (ObjectError error : result.getAllErrors()) {
                 System.out.println("Ocurrio un error: " + error.getDefaultMessage());
             }
-            agregarCatalogos(model, idEventoFijo, idUsuarioFijo);
+            agregarCatalogos(model, idEventoFijo, idUsuarioFijo, authentication);
             agregarResultados(model, buscar, idEvento);
             return "inscripcion/formInscripcion";
         }
@@ -110,7 +120,7 @@ public class InscripcionController {
         String error = inscripcionService.inscribir(idEvento, idUsuario);
         if (error != null) {
             model.addAttribute("error", error);
-            agregarCatalogos(model, idEventoFijo, idUsuarioFijo);
+            agregarCatalogos(model, idEventoFijo, idUsuarioFijo, authentication);
             // se vuelve a mostrar la misma busqueda para elegir a otra persona sin escribir de nuevo
             agregarResultados(model, buscar, idEvento);
             return "inscripcion/formInscripcion";
@@ -137,11 +147,12 @@ public class InscripcionController {
     @GetMapping("/cancelarinscripcion")
     public String cancelar(@RequestParam("id") Integer id,
                            @RequestParam(value = "origen", required = false) String origen,
-                           RedirectAttributes attributes) {
+                           Authentication authentication, RedirectAttributes attributes) {
         Inscripcion inscripcion = inscripcionService.buscarPorId(id);
         if (inscripcion == null) {
             return "redirect:/inscripcion/listarinscripcion";
         }
+        revisarPermiso(inscripcion.getEvento(), authentication);
         // Guardo los ids antes, porque despues de cancelar la necesito para regresar
         Integer idEvento = inscripcion.getEvento().getId();
         Integer idUsuario = inscripcion.getEstudiante().getId();
@@ -165,31 +176,90 @@ public class InscripcionController {
     // ===================== INSCRIPCIONES DE UN EVENTO =====================
     // Inscritos, lista de espera (con su posicion) y los demas (cancelados / sin cupo)
     @GetMapping("/inscripcionesevento/{idEvento}")
-    public String verInscripcionesDeEvento(@PathVariable("idEvento") Integer idEvento, Model model) {
+    public String verInscripcionesDeEvento(@PathVariable("idEvento") Integer idEvento, Authentication authentication,
+                                           Model model) {
         Evento evento = eventoService.buscarEventoPorId(idEvento);
         if (evento == null) {
             return "redirect:/evento/listarevento";
         }
+        revisarPermiso(evento, authentication);
         model.addAttribute("evento", evento);
         model.addAttribute("agenda", agendaService.buscarAgendaDeEvento(idEvento));
         // para mostrar el boton "Inscribir participante" solo si todavia se puede
         model.addAttribute("aceptaInscripciones", inscripcionService.aceptaInscripciones(evento));
         model.addAttribute("inscritos", inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.INSCRITO));
         model.addAttribute("espera", inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.EN_LISTA_ESPERA));
+        // Solicitudes de docentes, invitados u organizadores que esperan respuesta
+        model.addAttribute("solicitudes", inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.SOLICITADA));
 
         List<Inscripcion> otras = new LinkedList<Inscripcion>();
         otras.addAll(inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.SIN_CUPO));
         otras.addAll(inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.CANCELADO));
+        otras.addAll(inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.RECHAZADA));
         model.addAttribute("otras", otras);
         return "inscripcion/inscripcionesEvento";
+    }
+
+    // ===================== SOLICITUDES =====================
+    // Docentes, invitados y organizadores no se inscriben directo: mandan una solicitud.
+    // Aqui el organizador (de sus eventos) o el administrador (de todos) las acepta o las rechaza
+
+    @GetMapping("/solicitudes")
+    public String verSolicitudes(Authentication authentication, Model model) {
+        model.addAttribute("solicitudes", soloLosQuePuedeVer(inscripcionService.buscarSolicitudesPendientes(), authentication));
+        return "inscripcion/solicitudes";
+    }
+
+    // "origen" = "evento" cuando se acepto desde las inscripciones del evento
+    @GetMapping("/aceptarsolicitud")
+    public String aceptarSolicitud(@RequestParam("id") Integer id,
+                                   @RequestParam(value = "origen", required = false) String origen,
+                                   Authentication authentication, RedirectAttributes attributes) {
+        Inscripcion inscripcion = inscripcionService.buscarPorId(id);
+        if (inscripcion == null) {
+            return "redirect:/inscripcion/solicitudes";
+        }
+        revisarPermiso(inscripcion.getEvento(), authentication);
+        String error = inscripcionService.aceptarSolicitud(id);
+        if (error != null) {
+            attributes.addFlashAttribute("error", error);
+        } else {
+            attributes.addFlashAttribute("msg", "Solicitud aceptada: " + inscripcion.getEstudiante().getNombre()
+                    + " quedó " + inscripcion.getEstado());
+        }
+        if ("evento".equals(origen)) {
+            return "redirect:/inscripcion/inscripcionesevento/" + inscripcion.getEvento().getId();
+        }
+        return "redirect:/inscripcion/solicitudes";
+    }
+
+    @GetMapping("/rechazarsolicitud")
+    public String rechazarSolicitud(@RequestParam("id") Integer id,
+                                    @RequestParam(value = "origen", required = false) String origen,
+                                    Authentication authentication, RedirectAttributes attributes) {
+        Inscripcion inscripcion = inscripcionService.buscarPorId(id);
+        if (inscripcion == null) {
+            return "redirect:/inscripcion/solicitudes";
+        }
+        revisarPermiso(inscripcion.getEvento(), authentication);
+        String error = inscripcionService.rechazarSolicitud(id);
+        if (error != null) {
+            attributes.addFlashAttribute("error", error);
+        } else {
+            attributes.addFlashAttribute("msg", "Solicitud rechazada; se le avisó a " + inscripcion.getEstudiante().getNombre());
+        }
+        if ("evento".equals(origen)) {
+            return "redirect:/inscripcion/inscripcionesevento/" + inscripcion.getEvento().getId();
+        }
+        return "redirect:/inscripcion/solicitudes";
     }
 
     // ===================== BUSQUEDAS =====================
 
     // URL: /inscripcion/buscarporevento?nombre=torneo
     @GetMapping("/buscarporevento")
-    public String buscarPorEvento(@RequestParam("nombre") String nombre, Model model) {
-        List<Inscripcion> lista = inscripcionService.buscarPorNombreEvento(nombre);
+    public String buscarPorEvento(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
+        List<Inscripcion> lista = soloLosQuePuedeVer(inscripcionService.buscarPorNombreEvento(nombre), authentication);
         model.addAttribute("listaInscripcion", lista);
         model.addAttribute("posiciones", calcularPosiciones(lista));
         model.addAttribute("bajas", calcularBajas(lista));
@@ -199,8 +269,8 @@ public class InscripcionController {
 
     // URL: /inscripcion/buscarporparticipante?nombre=ana
     @GetMapping("/buscarporparticipante")
-    public String buscarPorParticipante(@RequestParam("nombre") String nombre, Model model) {
-        List<Inscripcion> lista = inscripcionService.buscarPorNombreParticipante(nombre);
+    public String buscarPorParticipante(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
+        List<Inscripcion> lista = soloLosQuePuedeVer(inscripcionService.buscarPorNombreParticipante(nombre), authentication);
         model.addAttribute("listaInscripcion", lista);
         model.addAttribute("posiciones", calcularPosiciones(lista));
         model.addAttribute("bajas", calcularBajas(lista));
@@ -210,13 +280,33 @@ public class InscripcionController {
 
     // ===================== METODOS DE APOYO =====================
 
+    // El organizador solo puede manejar las inscripciones de SUS eventos; si no, "No tienes acceso"
+    private void revisarPermiso(Evento evento, Authentication authentication) {
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
+        if (!eventoService.puedeAdministrar(evento, yo)) {
+            throw new AccessDeniedException("Este evento no es tuyo");
+        }
+    }
+
+    // De una lista de inscripciones, deja solo las de eventos que el usuario puede administrar
+    private List<Inscripcion> soloLosQuePuedeVer(List<Inscripcion> lista, Authentication authentication) {
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
+        List<Inscripcion> visibles = new LinkedList<Inscripcion>();
+        for (Inscripcion inscripcion : lista) {
+            if (eventoService.puedeAdministrar(inscripcion.getEvento(), yo)) {
+                visibles.add(inscripcion);
+            }
+        }
+        return visibles;
+    }
+
     // Prepara lo que necesita el formulario:
     //  - si viene idEventoFijo, manda ese evento como "eventoFijo" (se muestra sin poder cambiarlo)
     //  - si viene idUsuarioFijo, manda esa persona como "participanteFijo"
     //  - para el <select> de eventos: solo los que todavia reciben inscripciones, quitando
     //    los eventos donde la persona fija ya esta registrada
     //    (los participantes ya no van en un <select>: se buscan con agregarResultados)
-    private void agregarCatalogos(Model model, Integer idEventoFijo, Integer idUsuarioFijo) {
+    private void agregarCatalogos(Model model, Integer idEventoFijo, Integer idUsuarioFijo, Authentication authentication) {
         if (idEventoFijo != null) {
             model.addAttribute("eventoFijo", eventoService.buscarEventoPorId(idEventoFijo));
         }
@@ -224,8 +314,10 @@ public class InscripcionController {
             model.addAttribute("participanteFijo", usuarioService.buscarUsuarioPorId(idUsuarioFijo));
         }
 
+        // el organizador solo puede elegir SUS eventos
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
         List<Evento> eventos = new LinkedList<Evento>();
-        for (Evento evento : eventoService.buscarTodosEventos()) {
+        for (Evento evento : eventoService.buscarEventosQuePuedeAdministrar(yo)) {
             if (!inscripcionService.aceptaInscripciones(evento)) {
                 continue;
             }

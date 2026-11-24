@@ -1,10 +1,12 @@
 package com.guevara.eventoitch.service.jpa;
 import com.guevara.eventoitch.model.Agenda;
+import com.guevara.eventoitch.model.Espacio;
 import com.guevara.eventoitch.model.EstadoDisponibilidad;
 import com.guevara.eventoitch.model.EstadoEspacio;
 import com.guevara.eventoitch.model.EstadoEvento;
-import com.guevara.eventoitch.model.Espacio;
 import com.guevara.eventoitch.model.Evento;
+import com.guevara.eventoitch.model.TipoUsuario;
+import com.guevara.eventoitch.model.Usuario;
 import com.guevara.eventoitch.repositorio.AgendaRepository;
 import com.guevara.eventoitch.repositorio.EventoRepository;
 import com.guevara.eventoitch.service.IEspacioService;
@@ -37,6 +39,32 @@ public class EventoServiceJPA implements IEventoService {
     @Override
     public List<Evento> buscarTodosEventos() {
         return repoEvento.findAll();
+    }
+
+    @Override
+    public List<Evento> buscarEventosQuePuedeAdministrar(Usuario usuario) {
+        if (usuario.esTipo(TipoUsuario.ADMINISTRADOR)) {
+            return repoEvento.findAll();
+        }
+        return repoEvento.findByOrganizadorId(usuario.getId());
+    }
+
+    @Override
+    public boolean puedeAdministrar(Evento evento, Usuario usuario) {
+        if (evento == null || usuario == null) {
+            return false;
+        }
+        if (usuario.esTipo(TipoUsuario.ADMINISTRADOR)) {
+            return true;
+        }
+        // el organizador, solo si el evento es suyo
+        return usuario.esTipo(TipoUsuario.ORGANIZADOR) && evento.getOrganizador() != null
+                && evento.getOrganizador().getId().equals(usuario.getId());
+    }
+
+    @Override
+    public void actualizar(Evento evento) {
+        repoEvento.save(evento);
     }
 
     @Override
@@ -80,6 +108,14 @@ public class EventoServiceJPA implements IEventoService {
                     + espacio.getCapacidad() + " personas)";
         }
 
+        // 3.1) Porcentaje de asistencia para la constancia: de 1 a 100 (si no se escribe, 100)
+        if (evento.getPorcentajeAsistencia() == null) {
+            evento.setPorcentajeAsistencia(100);
+        }
+        if (evento.getPorcentajeAsistencia() < 1 || evento.getPorcentajeAsistencia() > 100) {
+            return "El porcentaje de asistencia para la constancia debe estar entre 1 y 100";
+        }
+
         // 4) En la Agenda el espacio SIEMPRE es el del evento.
         //    Si se esta EDITANDO, sus horarios se van a mover al espacio elegido,
         //    asi que antes revisamos que ahi no choquen con los horarios de OTRO evento.
@@ -96,8 +132,9 @@ public class EventoServiceJPA implements IEventoService {
                                     horario.getFechaFin(), horario.getFechaInicio(),
                                     horario.getHoraFin(), horario.getHoraInicio());
                     for (Agenda otra : choques) {
-                        // los horarios de ESTE mismo evento no cuentan (se mueven juntos)
-                        if (!otra.getEvento().getId().equals(evento.getId())) {
+                        // los horarios de ESTE mismo evento no cuentan (se mueven juntos), y tampoco
+                        // los que en realidad no comparten ningun dia (por ejemplo, uno entre semana y otro en sabado)
+                        if (!otra.getEvento().getId().equals(evento.getId()) && horario.chocaCon(otra)) {
                             return "No se puede cambiar al espacio " + espacio.getNombre() + ": del "
                                     + Utileria.formatoFecha(otra.getFechaInicio()) + " al " + Utileria.formatoFecha(otra.getFechaFin())
                                     + " de " + otra.getHoraInicio() + " a " + otra.getHoraFin()

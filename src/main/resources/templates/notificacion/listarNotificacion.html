@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" data-bs-theme="light">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <title>Notificaciones</title>
@@ -21,10 +21,14 @@
 <div class="container-fluid">
 
     <h1>Notificaciones</h1>
-    <p class="text-body-secondary">Avisos que el sistema manda a los participantes. Cada quien ve los suyos en su panel.</p>
+    <p class="text-body-secondary">Tus avisos del sistema. El administrador ve los de todos.</p>
+
+    <a th:href="@{/notificacion/marcartodasleidas}" class="btn btn-secondary btn-sm mb-3">Marcar todas mis notificaciones como leídas</a>
 
     <!-- ===================== BARRA DE BUSQUEDA ===================== -->
-    <form th:action="@{/notificacion/buscarporparticipante}" method="get" class="d-flex mb-2">
+    <!-- Buscar por persona solo tiene caso para el administrador (los demas solo ven las suyas) -->
+    <form th:action="@{/notificacion/buscarporparticipante}" method="get" class="d-flex mb-2"
+          sec:authorize="hasAuthority('ADMINISTRADOR')">
         <input type="text" name="nombre" class="form-control me-2" placeholder="Buscar por nombre del participante" required>
         <button type="submit" class="btn btn-primary">Buscar</button>
     </form>
@@ -55,8 +59,11 @@
         <tr th:each="tmpNotificacion : ${listaNotificacion}" th:classappend="${!tmpNotificacion.leido} ? 'fw-bold'">
             <td class="text-nowrap" th:text="${#temporals.format(tmpNotificacion.fechaEnvio, 'dd/MM/yyyy HH:mm')}"></td>
             <td>
-                <a th:href="@{/participante/panelparticipante/{id}(id=${tmpNotificacion.usuario.id})}"
+                <a sec:authorize="hasAuthority('ADMINISTRADOR')"
+                   th:href="@{/participante/panelparticipante/{id}(id=${tmpNotificacion.usuario.id})}"
                    th:text="${tmpNotificacion.usuario.nombre + ' ' + tmpNotificacion.usuario.apellidos}"></a>
+                <span sec:authorize="!hasAuthority('ADMINISTRADOR')"
+                      th:text="${tmpNotificacion.usuario.nombre + ' ' + tmpNotificacion.usuario.apellidos}"></span>
             </td>
             <td th:text="${tmpNotificacion.titulo}"></td>
             <td class="fw-normal" th:text="${tmpNotificacion.mensaje}"></td>
@@ -66,7 +73,9 @@
                 <span th:if="${!tmpNotificacion.leido}" class="badge text-bg-danger">Nueva</span>
             </td>
             <td>
-                <a th:if="${!tmpNotificacion.leido}" th:href="@{/notificacion/marcarleida(id=${tmpNotificacion.id})}"
+                <!-- Solo se pueden marcar como leidas las propias -->
+                <a th:if="${!tmpNotificacion.leido and tmpNotificacion.usuario.id == usuarioSesion.id}"
+                   th:href="@{/notificacion/marcarleida(id=${tmpNotificacion.id})}"
                    class="btn btn-secondary btn-sm text-nowrap">Marcar leída</a>
             </td>
         </tr>

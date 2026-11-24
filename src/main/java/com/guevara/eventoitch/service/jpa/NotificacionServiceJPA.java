@@ -2,9 +2,11 @@ package com.guevara.eventoitch.service.jpa;
 
 import com.guevara.eventoitch.model.Notificacion;
 import com.guevara.eventoitch.model.TipoNotificacion;
+import com.guevara.eventoitch.model.TipoUsuario;
 import com.guevara.eventoitch.model.Usuario;
 import com.guevara.eventoitch.repositorio.NotificacionRepository;
 import com.guevara.eventoitch.service.INotificacionService;
+import com.guevara.eventoitch.service.IUsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,10 @@ public class NotificacionServiceJPA implements INotificacionService {
     @Autowired
     private NotificacionRepository repoNotificacion;
 
+    // Para saber quienes son los administradores
+    @Autowired
+    private IUsuarioService usuarioService;
+
     @Override
     public void enviar(Usuario usuario, String titulo, String mensaje) {
         Notificacion notificacion = new Notificacion();
@@ -30,6 +36,13 @@ public class NotificacionServiceJPA implements INotificacionService {
         notificacion.setLeido(false);
         repoNotificacion.save(notificacion);
         System.out.println("Notificacion enviada: " + notificacion);
+    }
+
+    @Override
+    public void enviarAAdministradores(String titulo, String mensaje) {
+        for (Usuario administrador : usuarioService.buscarActivosPorTipo(TipoUsuario.ADMINISTRADOR)) {
+            enviar(administrador, titulo, mensaje);
+        }
     }
 
     @Override
@@ -54,11 +67,6 @@ public class NotificacionServiceJPA implements INotificacionService {
     @Override
     public long contarSinLeer(Integer idUsuario) {
         return repoNotificacion.countByUsuarioIdAndLeido(idUsuario, false);
-    }
-
-    @Override
-    public long contarSinLeerTotal() {
-        return repoNotificacion.countByLeido(false);
     }
 
     @Override

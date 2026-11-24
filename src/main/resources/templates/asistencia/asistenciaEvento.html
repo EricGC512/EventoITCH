@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" data-bs-theme="light">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <title>Asistencia del Evento</title>
@@ -38,10 +38,13 @@
                 <span th:if="${registroAbierto}" class="badge text-bg-primary">Asistencia abierta</span>
                 <span th:if="${hoyHayEvento and !registroAbierto}" class="badge text-bg-warning">Asistencia cerrada en este momento</span>
             </p>
-            <p class="mb-2 text-body-secondary">La asistencia se abre 30 minutos antes de la hora de inicio y se cierra a la hora de fin.
-                Para la constancia se necesita asistir todos los días.</p>
+            <p class="mb-2 text-body-secondary">La asistencia se abre 30 minutos antes de la hora de inicio y se cierra a la hora de fin
+                (solo el día de hoy). Para la constancia se necesita asistir al menos
+                <strong th:text="${diasMinimos + ' día(s) (' + evento.porcentajeAsistencia + '%)'}"></strong>.</p>
+            <a th:href="@{/qr/evento/{id}(id=${evento.id})}" class="btn btn-dark btn-sm">
+                <i class="fa-solid fa-qrcode me-1"></i> QR del evento (proyectar)</a>
             <a th:href="@{/asistencia/registrarasistencia}" class="btn btn-success btn-sm">
-                <i class="fa-solid fa-qrcode me-1"></i> Registrar con código QR</a>
+                <i class="fa-solid fa-camera me-1"></i> Registrar con QR personal</a>
             <a th:href="@{/evento/detalleevento/{id}(id=${evento.id})}" class="btn btn-secondary btn-sm">Detalle del evento</a>
         </div>
     </div>
@@ -89,8 +92,8 @@
             <td>
                 <span th:text="${diasAsistidos.get(tmpInscripcion.id)}"></span> de
                 <span th:text="${agenda != null ? agenda.totalDias : 0}"></span>
-                <span th:if="${agenda != null and diasAsistidos.get(tmpInscripcion.id) >= agenda.totalDias}"
-                      class="badge text-bg-success ms-1">Completa</span>
+                <span th:if="${agenda != null and diasMinimos > 0 and diasAsistidos.get(tmpInscripcion.id) >= diasMinimos}"
+                      class="badge text-bg-success ms-1">Cumple para constancia</span>
             </td>
             <td>
                 <span th:if="${vinoHoy.get(tmpInscripcion.id)}" class="badge text-bg-success">Asistió</span>
@@ -109,16 +112,52 @@
         <i class="fa-solid fa-list-check me-1"></i> Registrar asistencia de los seleccionados</button>
     </form>
 
+    <!-- ===================== SOLO EL ADMINISTRADOR: DIAS PASADOS ===================== -->
+    <div class="card mt-4 border-warning" sec:authorize="hasAuthority('ADMINISTRADOR')">
+        <div class="card-header"><strong>Registrar asistencia de un día pasado</strong> (solo administrador)</div>
+        <div class="card-body">
+            <form th:action="@{/asistencia/registrardiapasado}" method="post" class="row g-2 align-items-end">
+                <input type="hidden" name="idEvento" th:value="${evento.id}">
+                <div class="col-md-5">
+                    <label for="numeroPasado" class="form-label">Número de control o RFC</label>
+                    <input type="text" class="form-control" id="numeroPasado" name="numeroControl" required>
+                </div>
+                <div class="col-md-4">
+                    <label for="dia" class="form-label">Día del evento</label>
+                    <select class="form-select" id="dia" name="dia" required>
+                        <option th:each="tmpDia : ${diasPasados}" th:value="${tmpDia}"
+                                th:text="${#temporals.format(tmpDia, 'dd/MM/yyyy')}"></option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-warning" th:disabled="${#lists.isEmpty(diasPasados)}">Registrar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <h4 class="mt-4">Registros de entrada</h4>
-    <table class="table table-bordered table-sm">
-        <thead><tr><th>Participante</th><th>Fecha y hora de entrada</th><th>Método</th></tr></thead>
+    <table class="table table-bordered table-sm align-middle">
+        <thead><tr><th>Participante</th><th>Fecha y hora de entrada</th><th>Método</th><th>Asistió</th>
+            <th sec:authorize="hasAuthority('ADMINISTRADOR')">Acciones (administrador)</th></tr></thead>
         <tbody>
         <tr th:each="tmpAsistencia : ${listaAsistencia}">
             <td th:text="${tmpAsistencia.estudiante.nombre + ' ' + tmpAsistencia.estudiante.apellidos}"></td>
             <td th:text="${#temporals.format(tmpAsistencia.fechaHoraEntrada, 'dd/MM/yyyy HH:mm:ss')}"></td>
             <td th:text="${tmpAsistencia.metodoValidacion}"></td>
+            <td>
+                <span th:if="${tmpAsistencia.asistio}" class="badge text-bg-success">Sí</span>
+                <span th:if="${!tmpAsistencia.asistio}" class="badge text-bg-secondary">No</span>
+            </td>
+            <!-- Solo el administrador puede cambiar o editar la asistencia -->
+            <td sec:authorize="hasAuthority('ADMINISTRADOR')" class="text-nowrap">
+                <a th:href="@{/asistencia/cambiarasistio(id=${tmpAsistencia.id}, idEvento=${evento.id})}"
+                   class="btn btn-outline-primary btn-sm" th:text="${tmpAsistencia.asistio} ? 'Marcar No' : 'Marcar Sí'"></a>
+                <a th:href="@{/asistencia/eliminarasistencia(id=${tmpAsistencia.id}, idEvento=${evento.id})}"
+                   class="btn btn-outline-danger btn-sm" onclick="return confirm('¿Eliminar este registro de asistencia?')">Eliminar</a>
+            </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(listaAsistencia)}"><td colspan="3">Todavia no hay registros</td></tr>
+        <tr th:if="${#lists.isEmpty(listaAsistencia)}"><td colspan="5">Todavia no hay registros</td></tr>
         </tbody>
     </table>
 

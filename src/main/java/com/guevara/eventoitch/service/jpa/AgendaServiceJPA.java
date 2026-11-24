@@ -1,10 +1,10 @@
 package com.guevara.eventoitch.service.jpa;
 
 import com.guevara.eventoitch.model.Agenda;
+import com.guevara.eventoitch.model.Espacio;
 import com.guevara.eventoitch.model.EstadoDisponibilidad;
 import com.guevara.eventoitch.model.EstadoEspacio;
 import com.guevara.eventoitch.model.EstadoEvento;
-import com.guevara.eventoitch.model.Espacio;
 import com.guevara.eventoitch.model.Evento;
 import com.guevara.eventoitch.repositorio.AgendaRepository;
 import com.guevara.eventoitch.service.IAgendaService;
@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,6 +51,21 @@ public class AgendaServiceJPA implements IAgendaService {
     @Override
     public List<Agenda> buscarAgendasPorEvento(Integer idEvento) {
         return repoAgenda.findByEventoId(idEvento);
+    }
+
+    @Override
+    public List<Agenda> buscarPresentesYFuturas() {
+        // WHERE fechaFin >= hoy ORDER BY fechaInicio, horaInicio:
+        // eventos que estan pasando hoy o que todavia no empiezan
+        List<Agenda> lista = new LinkedList<Agenda>();
+        for (Agenda agenda : repoAgenda.findByFechaFinGreaterThanEqualOrderByFechaInicioAscHoraInicioAsc(LocalDate.now())) {
+            EstadoEvento estado = agenda.getEvento().getEstado();
+            // los cancelados y finalizados ya no se muestran
+            if (estado != EstadoEvento.CANCELADO && estado != EstadoEvento.FINALIZADO) {
+                lista.add(agenda);
+            }
+        }
+        return lista;
     }
 
     @Override
@@ -122,15 +138,26 @@ public class AgendaServiceJPA implements IAgendaService {
                     + ": ya no puede ocupar el espacio";
         }
 
-        // 2) El espacio NO se elige en la agenda: es el MISMO que tiene el evento.
-        //    Traemos el espacio completo y validamos que este activo y DISPONIBLE
+        // 2) El formulario trae el espacio del evento, pero se puede cambiar por si ese lugar ya esta ocupado.
+        //    Si no llego ninguno, se usa el del evento. Traemos el espacio completo y validamos
+        //    que este activo y DISPONIBLE
+        Integer idEspacio = null;
+        if (agenda.getEspacio() != null && agenda.getEspacio().getId() != null) {
+            idEspacio = agenda.getEspacio().getId();
+        } else if (evento.getEspacio() != null) {
+            idEspacio = evento.getEspacio().getId();
+        }
         Espacio espacio = null;
-        if (evento.getEspacio() != null) {
-            espacio = espacioService.buscarEspacioActivoPorId(evento.getEspacio().getId());
+        if (idEspacio != null) {
+            espacio = espacioService.buscarEspacioActivoPorId(idEspacio);
         }
         if (espacio == null || espacio.getEstado() != EstadoEspacio.DISPONIBLE) {
-            return "El espacio del evento no esta disponible (esta eliminado o en MANTENIMIENTO). "
-                    + "Cambia el espacio desde Eventos";
+            return "El espacio elegido no esta disponible (esta eliminado o en MANTENIMIENTO)";
+        }
+        // 2.1) En el espacio nuevo tiene que caber el cupo del evento
+        if (espacio.getCapacidad() < evento.getCupoMaximo()) {
+            return "En " + espacio.getNombre() + " solo caben " + espacio.getCapacidad()
+                    + " personas y el cupo del evento es de " + evento.getCupoMaximo();
         }
 
         // 3) Cada evento tiene UN solo horario en la agenda.
@@ -169,6 +196,20 @@ public class AgendaServiceJPA implements IAgendaService {
                 return "No se puede agendar en una fecha que ya paso (" + Utileria.formatoFecha(agenda.getFechaInicio()) + ")";
             }
         }
+        // 4.4) Sabados y domingos no se trabaja: el evento no puede empezar ni terminar en fin de semana,
+        //      a menos que el administrador lo haya permitido ("permitirFinDeSemana").
+        //      Si un evento de varios dias pasa por un fin de semana, esos dias simplemente se saltan
+        if (!Boolean.TRUE.equals(agenda.getPermitirFinDeSemana())) {
+            if (Agenda.esFinDeSemana(agenda.getFechaInicio())) {
+                return "El " + Utileria.formatoFechaConDia(agenda.getFechaInicio())
+                        + " es fin de semana. Solo el administrador puede habilitar los fines de semana para un evento";
+            }
+            if (Agenda.esFinDeSemana(agenda.getFechaFin())) {
+                return "El " + Utileria.formatoFechaConDia(agenda.getFechaFin())
+                        + " es fin de semana. Solo el administrador puede habilitar los fines de semana para un evento";
+            }
+        }
+
         // 5) Validar TRASLAPE (solo si este horario va a OCUPAR el espacio)
         if (agenda.getEstadoDisponibilidad() == EstadoDisponibilidad.OCUPADO) {
             List<Agenda> choques = repoAgenda
@@ -178,8 +219,9 @@ public class AgendaServiceJPA implements IAgendaService {
                             agenda.getHoraFin(), agenda.getHoraInicio());
 
             for (Agenda otra : choques) {
-                // Al EDITAR, la agenda se encuentra a si misma: esa no cuenta como choque
-                if (!otra.getId().equals(agenda.getId())) {
+                // Al EDITAR, la agenda se encuentra a si misma: esa no cuenta como choque.
+                // chocaCon revisa que de verdad compartan algun dia (los fines de semana saltados no cuentan)
+                if (!otra.getId().equals(agenda.getId()) && agenda.chocaCon(otra)) {
                     return "El espacio " + espacio.getNombre() + " ya esta ocupado del " + Utileria.formatoFecha(otra.getFechaInicio())
                             + " al " + Utileria.formatoFecha(otra.getFechaFin()) + " de " + otra.getHoraInicio() + " a " + otra.getHoraFin()
                             + " por el evento: " + otra.getEvento().getTitulo();
@@ -187,10 +229,17 @@ public class AgendaServiceJPA implements IAgendaService {
             }
         }
 
-        // 6) Todo bien: le ponemos los objetos completos (el espacio es el del evento) y guardamos
+        // 6) Todo bien: le ponemos los objetos completos y guardamos
         agenda.setEvento(evento);
         agenda.setEspacio(espacio);
         repoAgenda.save(agenda);   // sin id -> INSERT | con id -> UPDATE
+
+        // 7) Si se cambio el lugar, el evento tambien cambia de espacio (siempre son el mismo)
+        if (evento.getEspacio() == null || !evento.getEspacio().getId().equals(espacio.getId())) {
+            evento.setEspacio(espacio);
+            evento.setEsAlAireLibre(espacio.getEsAlAireLibre());
+            eventoService.actualizar(evento);
+        }
         return null;
     }
 

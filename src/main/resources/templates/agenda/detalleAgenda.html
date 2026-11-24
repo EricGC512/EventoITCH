@@ -36,6 +36,14 @@
                 del <span th:text="${#temporals.format(agenda.fechaInicio, 'dd/MM/yyyy')}"></span> al <span th:text="${#temporals.format(agenda.fechaFin, 'dd/MM/yyyy')}"></span>
                 (<span th:text="${agenda.totalDias}"></span> dia(s))
             </p>
+            <!-- Los dias en que SI hay evento: los sabados y domingos se saltan, salvo que el administrador los habilite -->
+            <p class="card-text"><strong>Días del evento:</strong>
+                <span th:each="tmpDia, iterStat : ${dias}">
+                    <span class="badge me-1" th:classappend="${#strings.startsWith(tmpDia, 's') or #strings.startsWith(tmpDia, 'd')} ? 'text-bg-warning' : 'text-bg-light border'"
+                          th:text="${tmpDia}"></span>
+                </span>
+                <span th:if="${agenda.permitirFinDeSemana}" class="badge text-bg-warning">Fin de semana habilitado por el administrador</span>
+            </p>
             <p class="card-text"><strong>Horario de cada dia:</strong>
                 <span th:text="${agenda.horaInicio}"></span> a <span th:text="${agenda.horaFin}"></span>
             </p>

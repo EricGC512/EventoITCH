@@ -54,7 +54,7 @@
         <div class="mb-3" th:if="${participanteFijo != null}">
             <label for="participante" class="form-label">Participante</label>
             <input type="text" class="form-control bg-body-secondary" id="participante" readonly
-                   th:value="${participanteFijo.nombre + ' ' + participanteFijo.apellidos + ' - ' + participanteFijo.tipoUsuario}">
+                   th:value="${participanteFijo.nombre + ' ' + participanteFijo.apellidos + ' - ' + participanteFijo.tipoUsuario.nombre}">
             <input type="hidden" th:field="*{estudiante.id}">
             <input type="hidden" name="participanteFijo" value="true">
         </div>
@@ -88,7 +88,7 @@
                 <tr th:each="tmpUsuario : ${resultados}">
                     <td th:text="${tmpUsuario.nombre + ' ' + tmpUsuario.apellidos}"></td>
                     <td th:text="${tmpUsuario.numeroControl}"></td>
-                    <td th:text="${tmpUsuario.tipoUsuario}"></td>
+                    <td th:text="${tmpUsuario.tipoUsuario.nombre}"></td>
                     <td>
                         <!-- name="estudiante.id" + value: al presionarlo, Spring llena inscripcion.estudiante.id -->
                         <button th:if="${!registrados.get(tmpUsuario.id)}" type="submit" class="btn btn-success btn-sm"

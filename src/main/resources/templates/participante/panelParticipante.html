@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" data-bs-theme="light">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <title>Panel del Participante</title>
@@ -26,7 +26,7 @@
     <div th:if="${error != null}" class="alert alert-danger" th:text="${error}"></div>
 
     <p>
-        <span class="badge text-bg-primary" th:text="${usuario.tipoUsuario}"></span>
+        <span class="badge text-bg-primary" th:text="${usuario.tipoUsuario.nombre}"></span>
         <span class="ms-2" th:text="${usuario.numeroControl}"></span>
         <span class="ms-2 text-body-secondary" th:text="${usuario.email}"></span>
     </p>
@@ -91,12 +91,12 @@
         </tbody>
     </table>
 
-    <!-- ===================== MIS NOTIFICACIONES ===================== -->
+    <!-- ===================== NOTIFICACIONES =====================
+         Solo el administrador ve las notificaciones de los demas (cada quien ve las suyas en Notificaciones) -->
+    <div sec:authorize="hasAuthority('ADMINISTRADOR')">
     <h4 class="mt-4">Notificaciones
         <span th:if="${sinLeerUsuario > 0}" class="badge text-bg-danger" th:text="${sinLeerUsuario + ' nuevas'}"></span>
     </h4>
-    <a th:if="${sinLeerUsuario > 0}" th:href="@{/notificacion/marcartodasleidas(idUsuario=${usuario.id})}"
-       class="btn btn-secondary btn-sm mb-2">Marcar todas como leídas</a>
     <div class="list-group mb-3">
         <div class="list-group-item" th:each="tmpNotificacion : ${notificaciones}"
              th:classappend="${!tmpNotificacion.leido} ? 'list-group-item-warning'">
@@ -106,11 +106,9 @@
                        th:text="${#temporals.format(tmpNotificacion.fechaEnvio, 'dd/MM/yyyy HH:mm')}"></small>
             </div>
             <p class="mb-1" th:text="${tmpNotificacion.mensaje}"></p>
-            <a th:if="${!tmpNotificacion.leido}"
-               th:href="@{/notificacion/marcarleida(id=${tmpNotificacion.id}, idUsuario=${usuario.id})}"
-               class="small">Marcar como leída</a>
         </div>
         <div class="list-group-item" th:if="${#lists.isEmpty(notificaciones)}">No tiene notificaciones</div>
+    </div>
     </div>
 
     <a th:href="@{/participante/listarparticipante}" class="btn btn-secondary">Volver</a>

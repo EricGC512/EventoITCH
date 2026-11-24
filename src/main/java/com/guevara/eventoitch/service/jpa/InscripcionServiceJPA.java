@@ -25,9 +25,10 @@ import java.util.Optional;
 @Service
 public class InscripcionServiceJPA implements IInscripcionService {
 
-    // Estados que "apartan" algo en el evento: un lugar o un turno en la lista de espera
+    // Estados que "apartan" algo en el evento: un lugar, un turno en la lista de espera
+    // o una solicitud que todavia no se revisa
     private static final List<EstadoInscripcion> ESTADOS_ACTIVOS =
-            List.of(EstadoInscripcion.INSCRITO, EstadoInscripcion.EN_LISTA_ESPERA);
+            List.of(EstadoInscripcion.INSCRITO, EstadoInscripcion.EN_LISTA_ESPERA, EstadoInscripcion.SOLICITADA);
 
     @Autowired
     private InscripcionRepository repoInscripcion;
@@ -130,17 +131,119 @@ public class InscripcionServiceJPA implements IInscripcionService {
         return inscripcion != null && ESTADOS_ACTIVOS.contains(inscripcion.getEstado());
     }
 
-    // ===================== INSCRIBIR =====================
-    // Las reglas se revisan en orden; en cuanto una falla, regreso su mensaje
+    @Override
+    public boolean participaEnEventos(Integer idUsuario) {
+        return !repoInscripcion.findByEstudianteIdAndEstadoIn(idUsuario, List.of(EstadoInscripcion.INSCRITO)).isEmpty();
+    }
 
     @Override
+    public List<Inscripcion> buscarSolicitudesPendientes() {
+        return repoInscripcion.findByEstadoOrderByFechaInscripcionAscIdAsc(EstadoInscripcion.SOLICITADA);
+    }
+
+    // ===================== INSCRIBIR =====================
+
+    // Inscripcion directa: el estudiante a si mismo, o el organizador/administrador a alguien
+    @Override
     public String inscribir(Integer idEvento, Integer idUsuario) {
+        Evento evento = idEvento != null ? eventoService.buscarEventoPorId(idEvento) : null;
+        Usuario usuario = idUsuario != null ? usuarioService.buscarUsuarioPorId(idUsuario) : null;
+        Inscripcion inscripcion = null;
+        if (evento != null && usuario != null) {
+            inscripcion = repoInscripcion.findByEventoIdAndEstudianteId(evento.getId(), usuario.getId());
+        }
+
+        String error = revisarReglas(evento, usuario, inscripcion, false);
+        if (error != null) {
+            return error;
+        }
+        // Si ya se habia dado de baja (o lo habian rechazado), reutilizo su registro
+        if (inscripcion == null) {
+            inscripcion = new Inscripcion();
+            inscripcion.setEvento(evento);
+            inscripcion.setEstudiante(usuario);
+        }
+        asignarLugar(inscripcion);
+        return null;
+    }
+
+    // ===================== SOLICITUDES =====================
+
+    // Docente, invitado u organizador: no entra directo, manda una solicitud
+    @Override
+    public String solicitar(Integer idEvento, Integer idUsuario) {
+        Evento evento = idEvento != null ? eventoService.buscarEventoPorId(idEvento) : null;
+        Usuario usuario = idUsuario != null ? usuarioService.buscarUsuarioPorId(idUsuario) : null;
+        Inscripcion inscripcion = null;
+        if (evento != null && usuario != null) {
+            inscripcion = repoInscripcion.findByEventoIdAndEstudianteId(evento.getId(), usuario.getId());
+        }
+
+        String error = revisarReglas(evento, usuario, inscripcion, false);
+        if (error != null) {
+            return error;
+        }
+        if (inscripcion == null) {
+            inscripcion = new Inscripcion();
+            inscripcion.setEvento(evento);
+            inscripcion.setEstudiante(usuario);
+        }
+        // La solicitud NO aparta lugar: solo queda SOLICITADA hasta que la revisen
+        inscripcion.setEstado(EstadoInscripcion.SOLICITADA);
+        inscripcion.setFechaInscripcion(LocalDateTime.now());
+        inscripcion.setRecordatorioEnviado(false);
+        repoInscripcion.save(inscripcion);
+
+        String nombre = usuario.getNombre() + " " + usuario.getApellidos()
+                + " (" + usuario.getTipoUsuario().getNombre() + ")";
+        String mensaje = nombre + " solicita inscribirse a " + evento.getTitulo()
+                + ". Revísala en Inscripciones > Solicitudes para aceptarla o rechazarla.";
+        // Aviso al organizador del evento y a los administradores
+        notificacionService.enviar(evento.getOrganizador(), "Nueva solicitud de inscripción", mensaje);
+        notificacionService.enviarAAdministradores("Nueva solicitud de inscripción", mensaje);
+        notificacionService.enviar(usuario, "Solicitud enviada",
+                "Tu solicitud para " + evento.getTitulo() + " se envió al organizador. Te avisaremos cuando la revise.");
+        System.out.println("Solicitud guardada: " + inscripcion);
+        return null;
+    }
+
+    @Override
+    public String aceptarSolicitud(Integer idInscripcion) {
+        Inscripcion inscripcion = buscarPorId(idInscripcion);
+        if (inscripcion == null || inscripcion.getEstado() != EstadoInscripcion.SOLICITADA) {
+            return "La solicitud ya no esta pendiente";
+        }
+        // Las mismas reglas que una inscripcion directa (la solicitud que se acepta no cuenta como duplicado)
+        String error = revisarReglas(inscripcion.getEvento(), inscripcion.getEstudiante(), inscripcion, true);
+        if (error != null) {
+            return error;
+        }
+        // Entra con la hora en que se ACEPTO: si ya no hay cupo, va al final de la lista de espera
+        asignarLugar(inscripcion);
+        return null;
+    }
+
+    @Override
+    public String rechazarSolicitud(Integer idInscripcion) {
+        Inscripcion inscripcion = buscarPorId(idInscripcion);
+        if (inscripcion == null || inscripcion.getEstado() != EstadoInscripcion.SOLICITADA) {
+            return "La solicitud ya no esta pendiente";
+        }
+        inscripcion.setEstado(EstadoInscripcion.RECHAZADA);
+        repoInscripcion.save(inscripcion);
+        notificacionService.enviar(inscripcion.getEstudiante(), "Solicitud rechazada",
+                "Tu solicitud para " + inscripcion.getEvento().getTitulo()
+                        + " fue rechazada. Si lo necesitas, puedes volver a solicitarla.");
+        return null;
+    }
+
+    // ===================== REGLAS EN COMUN =====================
+    // Las reglas se revisan en orden; en cuanto una falla, regreso su mensaje.
+    // "existente" es el registro que la persona ya tiene en el evento (o null).
+    // "aceptando" = true cuando se esta aceptando su solicitud (esa solicitud no cuenta como duplicado)
+    private String revisarReglas(Evento evento, Usuario usuario, Inscripcion existente, boolean aceptando) {
 
         // 1) El evento debe existir y seguir abierto (ni cancelado ni finalizado)
-        Evento evento = null;
-        if (idEvento != null) {
-            evento = eventoService.buscarEventoPorId(idEvento);
-        }
         if (evento == null) {
             return "Selecciona un evento valido";
         }
@@ -158,26 +261,31 @@ public class InscripcionServiceJPA implements IInscripcionService {
             return "El evento " + evento.getTitulo() + " ya comenzo; ya no se aceptan inscripciones";
         }
 
-        // 3) La persona debe existir, estar activa y ser estudiante, docente o invitado
-        Usuario usuario = null;
-        if (idUsuario != null) {
-            usuario = usuarioService.buscarUsuarioPorId(idUsuario);
-        }
+        // 3) La persona debe existir, estar activa y poder inscribirse
         if (!usuarioService.puedeInscribirse(usuario)) {
-            return "Selecciona un participante valido (estudiante, docente o invitado activo)";
+            return "Selecciona un participante valido (estudiante, docente, invitado u organizador activo)";
+        }
+        // 3.1) Un organizador no participa en los eventos que el mismo organiza
+        if (evento.getOrganizador() != null && evento.getOrganizador().getId().equals(usuario.getId())) {
+            return usuario.getNombre() + " es el organizador de " + evento.getTitulo() + " y no puede inscribirse en el";
         }
 
         // 4) No puede inscribirse dos veces al mismo evento
-        Inscripcion inscripcion = repoInscripcion.findByEventoIdAndEstudianteId(evento.getId(), usuario.getId());
-        if (inscripcion != null && ESTADOS_ACTIVOS.contains(inscripcion.getEstado())) {
-            return usuario.getNombre() + " ya tiene un registro en este evento (" + inscripcion.getEstado() + ")";
+        if (existente != null && ESTADOS_ACTIVOS.contains(existente.getEstado()) && !aceptando) {
+            if (existente.getEstado() == EstadoInscripcion.SOLICITADA) {
+                return usuario.getNombre() + " ya tiene una solicitud pendiente en este evento";
+            }
+            return usuario.getNombre() + " ya tiene un registro en este evento (" + existente.getEstado() + ")";
         }
 
         // 5) No puede estar en dos eventos a la misma hora.
-        //    Reviso los eventos donde ya esta inscrito o en lista de espera
+        //    Reviso los eventos donde ya esta inscrito, en lista de espera o con solicitud pendiente
         List<Inscripcion> otras = repoInscripcion.findByEstudianteIdAndEstadoIn(usuario.getId(), ESTADOS_ACTIVOS);
         for (Inscripcion otra : otras) {
             Evento otroEvento = otra.getEvento();
+            if (otroEvento.getId().equals(evento.getId())) {
+                continue;   // es este mismo evento
+            }
             if (otroEvento.getEstado() == EstadoEvento.CANCELADO || otroEvento.getEstado() == EstadoEvento.FINALIZADO) {
                 continue;   // ese evento ya no cuenta
             }
@@ -187,25 +295,27 @@ public class InscripcionServiceJPA implements IInscripcionService {
                         + Utileria.describirHorario(otraAgenda) + ") y se cruza con este evento";
             }
         }
+        return null;
+    }
 
-        // 6) Todo bien. Si ya se habia dado de baja antes, reutilizo su registro,
-        //    pero con la fecha de AHORA: vuelve a la fila como si fuera nuevo (al final)
-        if (inscripcion == null) {
-            inscripcion = new Inscripcion();
-            inscripcion.setEvento(evento);
-            inscripcion.setEstudiante(usuario);
-        }
+    // Le da lugar a la persona: INSCRITO si hay cupo o EN_LISTA_ESPERA si ya no.
+    // La fecha de inscripcion es la de AHORA: si se habia dado de baja, vuelve a la fila como nuevo (al final)
+    private void asignarLugar(Inscripcion inscripcion) {
+        Evento evento = inscripcion.getEvento();
+        Usuario usuario = inscripcion.getEstudiante();
+        Agenda agenda = agendaService.buscarAgendaDeEvento(evento.getId());
         inscripcion.setFechaInscripcion(LocalDateTime.now());
         inscripcion.setRecordatorioEnviado(false);
 
-        // 7) Hay lugar si los INSCRITOS todavia no llenan el cupo
+        // Hay lugar si los INSCRITOS todavia no llenan el cupo
         if (contarInscritos(evento.getId()) < evento.getCupoMaximo()) {
             inscripcion.setEstado(EstadoInscripcion.INSCRITO);
             repoInscripcion.save(inscripcion);
             notificacionService.enviar(usuario, "Inscripción confirmada",
                     "Tu lugar en " + evento.getTitulo() + " quedó confirmado: " + Utileria.describirHorario(agenda)
                             + ", en " + evento.getEspacio().getNombre()
-                            + ". Recuerda que necesitas asistir todos los días para recibir tu constancia.");
+                            + ". Para recibir tu constancia necesitas asistir al menos al "
+                            + evento.getPorcentajeAsistencia() + "% de los días.");
         } else {
             inscripcion.setEstado(EstadoInscripcion.EN_LISTA_ESPERA);
             repoInscripcion.save(inscripcion);
@@ -215,7 +325,6 @@ public class InscripcionServiceJPA implements IInscripcionService {
                             + ". Si alguien se da de baja antes de que empiece el evento, entras en su lugar y te avisamos.");
         }
         System.out.println("Inscripcion guardada: " + inscripcion);
-        return null;
     }
 
     // ===================== CANCELAR =====================
@@ -237,11 +346,17 @@ public class InscripcionServiceJPA implements IInscripcionService {
 
         // Guardo si tenia lugar ANTES de cambiarle el estado
         boolean liberaLugar = inscripcion.getEstado() == EstadoInscripcion.INSCRITO;
+        boolean eraSolicitud = inscripcion.getEstado() == EstadoInscripcion.SOLICITADA;
 
         inscripcion.setEstado(EstadoInscripcion.CANCELADO);
         repoInscripcion.save(inscripcion);
-        notificacionService.enviar(inscripcion.getEstudiante(), "Inscripción cancelada",
-                "Se canceló tu registro en " + evento.getTitulo() + ".");
+        if (eraSolicitud) {
+            notificacionService.enviar(inscripcion.getEstudiante(), "Solicitud cancelada",
+                    "Se canceló tu solicitud para " + evento.getTitulo() + ".");
+        } else {
+            notificacionService.enviar(inscripcion.getEstudiante(), "Inscripción cancelada",
+                    "Se canceló tu registro en " + evento.getTitulo() + ".");
+        }
 
         // Si dejo un lugar libre, la lista de espera se recorre
         if (liberaLugar) {
@@ -280,6 +395,7 @@ public class InscripcionServiceJPA implements IInscripcionService {
         List<Inscripcion> activas = new LinkedList<Inscripcion>();
         activas.addAll(buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.INSCRITO));
         activas.addAll(buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.EN_LISTA_ESPERA));
+        activas.addAll(buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.SOLICITADA));
 
         // 1) Se CANCELO: todas las inscripciones se cancelan y se avisa a todos
         if (estado == EstadoEvento.CANCELADO && estadoAnterior != EstadoEvento.CANCELADO) {
@@ -314,6 +430,18 @@ public class InscripcionServiceJPA implements IInscripcionService {
     }
 
     @Override
+    public void avisarCambioDeLugar(Evento evento) {
+        List<Inscripcion> activas = new LinkedList<Inscripcion>();
+        activas.addAll(buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.INSCRITO));
+        activas.addAll(buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.EN_LISTA_ESPERA));
+        for (Inscripcion inscripcion : activas) {
+            notificacionService.enviar(inscripcion.getEstudiante(), "Cambio de lugar",
+                    "El evento " + evento.getTitulo() + " ahora será en " + evento.getEspacio().getNombre()
+                            + " (" + evento.getEspacio().getUbicacionFisica() + "). Tu registro sigue igual.");
+        }
+    }
+
+    @Override
     public void avisarCambioDeHorario(Evento evento, Agenda agenda) {
         List<Inscripcion> activas = new LinkedList<Inscripcion>();
         activas.addAll(buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.INSCRITO));
@@ -344,6 +472,13 @@ public class InscripcionServiceJPA implements IInscripcionService {
             }
 
             if (agenda.isYaInicio()) {
+                // 0) Ya empezo: las solicitudes que nadie reviso a tiempo quedan RECHAZADAS
+                for (Inscripcion inscripcion : buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.SOLICITADA)) {
+                    inscripcion.setEstado(EstadoInscripcion.RECHAZADA);
+                    repoInscripcion.save(inscripcion);
+                    notificacionService.enviar(inscripcion.getEstudiante(), "Solicitud sin revisar",
+                            "El evento " + evento.getTitulo() + " ya comenzó y tu solicitud no se revisó a tiempo.");
+                }
                 // 1) Ya empezo: los que siguen esperando ya no alcanzaron lugar
                 for (Inscripcion inscripcion : buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.EN_LISTA_ESPERA)) {
                     inscripcion.setEstado(EstadoInscripcion.SIN_CUPO);

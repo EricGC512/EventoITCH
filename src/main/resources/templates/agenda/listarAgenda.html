@@ -91,6 +91,7 @@
             <th>Espacio</th>
             <th>Fecha inicio</th>
             <th>Fecha fin</th>
+            <th>Días de evento</th>
             <th>Hora inicio</th>
             <th>Hora fin</th>
             <th>Estado</th>
@@ -105,6 +106,11 @@
             <!-- LocalDate se muestra solo como 2026-11-03 y LocalTime como 10:00 -->
             <td th:text="${#temporals.format(tmpAgenda.fechaInicio, 'dd/MM/yyyy')}"></td>
             <td th:text="${#temporals.format(tmpAgenda.fechaFin, 'dd/MM/yyyy')}"></td>
+            <!-- totalDias ya no cuenta los sabados y domingos (salvo que el administrador los habilite) -->
+            <td>
+                <span th:text="${tmpAgenda.totalDias}"></span>
+                <span th:if="${tmpAgenda.permitirFinDeSemana}" class="badge text-bg-warning">Fin de semana habilitado</span>
+            </td>
             <td th:text="${tmpAgenda.horaInicio}"></td>
             <td th:text="${tmpAgenda.horaFin}"></td>
             <td th:text="${tmpAgenda.estadoDisponibilidad}"></td>
@@ -133,7 +139,7 @@
         </tr>
 
         <tr th:if="${#lists.isEmpty(listaAgenda)}">
-            <td colspan="9">No se encontraron horarios</td>
+            <td colspan="10">No se encontraron horarios</td>
         </tr>
         </tbody>
     </table>

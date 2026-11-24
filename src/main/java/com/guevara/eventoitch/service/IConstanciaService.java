@@ -21,7 +21,7 @@ public interface IConstanciaService {
     String revisarSiSePuedenGenerar(Integer idEvento);
 
     // Genera las constancias que falten de un evento FINALIZADO: solo para los INSCRITOS
-    // que asistieron todos los dias. Regresa las constancias nuevas que se generaron
+    // que llegaron al porcentaje de asistencia del evento. Regresa las constancias nuevas que se generaron
     List<Constancia> generarConstanciasDeEvento(Integer idEvento);
 
     // Bytes del PDF de una constancia (si el archivo no esta en la carpeta, se vuelve a generar)

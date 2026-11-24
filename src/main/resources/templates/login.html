@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EventoITCH | Ingresar</title>
+
+    <!-- pagina de login basada en la plantilla AdminLTE 4 (examples/login.html), igual que en EmpleosMVC -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-sans-3@5.3.0/index.css">
+    <link rel="stylesheet" th:href="@{/adminlte/css/adminlte.min.css}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+</head>
+<body class="login-page bg-body-secondary">
+<main class="login-box">
+    <div class="login-logo">
+        <img th:src="@{/images/logo-itch.png}" alt="ITCH" height="70"><br>
+        <b>Evento</b>ITCH
+    </div>
+
+    <div class="card">
+        <div class="card-body login-card-body">
+            <p class="login-box-msg">Inicia sesión para continuar</p>
+
+            <!-- mensajes: Spring Security agrega ?error o ?logout a la URL; msg llega despues de registrarse -->
+            <div th:if="${param.error}" class="alert alert-danger py-2">Usuario o contraseña incorrectos (o la cuenta está dada de baja).</div>
+            <div th:if="${param.logout}" class="alert alert-success py-2">Cerraste sesión correctamente.</div>
+            <div th:if="${msg != null}" class="alert alert-success py-2" th:text="${msg}"></div>
+
+            <!-- Spring Security procesa este POST: espera los campos "username" y "password";
+                 th:action agrega el token CSRF -->
+            <form th:action="@{/login}" method="post">
+                <label class="visually-hidden" for="username">Número de control o RFC</label>
+                <div class="input-group mb-3">
+                    <input id="username" name="username" type="text" class="form-control text-uppercase"
+                           placeholder="Número de control o RFC" required autofocus>
+                    <div class="input-group-text"><i class="fa-solid fa-user"></i></div>
+                </div>
+
+                <label class="visually-hidden" for="password">Contraseña</label>
+                <div class="input-group mb-3">
+                    <input id="password" name="password" type="password" class="form-control"
+                           placeholder="Contraseña" required>
+                    <div class="input-group-text"><i class="fa-solid fa-lock"></i></div>
+                </div>
+
+                <div class="d-grid mb-3">
+                    <button type="submit" class="btn btn-primary">Ingresar</button>
+                </div>
+            </form>
+
+            <p class="mb-1 text-center">
+                <a th:href="@{/registro}">Crear una cuenta (estudiantes e invitados)</a>
+            </p>
+            <p class="mb-0 text-center">
+                <a th:href="@{/}">Ver los eventos sin iniciar sesión</a>
+            </p>
+        </div>
+    </div>
+</main>
+</body>
+</html>

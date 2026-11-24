@@ -11,6 +11,9 @@ public interface INotificacionService {
     // Crea y guarda un aviso nuevo (tipo SISTEMA, sin leer, con la fecha y hora de ahora)
     void enviar(Usuario usuario, String titulo, String mensaje);
 
+    // El mismo aviso para todos los administradores activos
+    void enviarAAdministradores(String titulo, String mensaje);
+
     // Todos los avisos, los mas nuevos primero
     List<Notificacion> buscarTodas();
 
@@ -21,9 +24,6 @@ public interface INotificacionService {
 
     // Cuantos avisos sin leer tiene un usuario
     long contarSinLeer(Integer idUsuario);
-
-    // Cuantos avisos sin leer hay en todo el sistema (campana del menu)
-    long contarSinLeerTotal();
 
     void marcarLeida(Integer id);
 

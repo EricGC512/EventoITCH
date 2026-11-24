@@ -41,16 +41,33 @@ public interface IInscripcionService {
     // ya tiene horario y todavia no empieza (para mostrar u ocultar los botones de Inscribir)
     boolean aceptaInscripciones(Evento evento);
 
-    // true si la inscripcion todavia se puede dar de baja: esta INSCRITO o EN_LISTA_ESPERA
+    // true si la inscripcion todavia se puede dar de baja: esta INSCRITO, EN_LISTA_ESPERA o SOLICITADA
     // y el evento no ha empezado (para mostrar u ocultar los botones de Dar de baja)
     boolean sePuedeDarDeBaja(Inscripcion inscripcion);
 
-    // true si la persona ya esta INSCRITA o EN_LISTA_ESPERA en el evento
+    // true si la persona ya esta INSCRITA, EN_LISTA_ESPERA o tiene una solicitud pendiente en el evento
     boolean estaRegistrado(Integer idEvento, Integer idUsuario);
 
-    // Inscribe a una persona. Regresa null si todo bien o el texto del error.
-    // Queda INSCRITO si hay cupo o EN_LISTA_ESPERA si ya no
+    // true si la persona esta INSCRITA en al menos un evento (el docente asi gana QR y constancias)
+    boolean participaEnEventos(Integer idUsuario);
+
+    // Inscribe a una persona directamente (el estudiante a si mismo, o el organizador/administrador a alguien).
+    // Regresa null si todo bien o el texto del error. Queda INSCRITO si hay cupo o EN_LISTA_ESPERA si ya no
     String inscribir(Integer idEvento, Integer idUsuario);
+
+    // Docente, invitado u organizador: manda una SOLICITUD para entrar al evento (queda SOLICITADA).
+    // Se avisa al organizador del evento y a los administradores. Regresa null o el texto del error
+    String solicitar(Integer idEvento, Integer idUsuario);
+
+    // El organizador o el administrador acepta la solicitud: se aplican las reglas de siempre
+    // (cupo, lista de espera, choques de horario). Regresa null o el texto del error
+    String aceptarSolicitud(Integer idInscripcion);
+
+    // La rechaza: queda RECHAZADA y se le avisa (puede volver a solicitar)
+    String rechazarSolicitud(Integer idInscripcion);
+
+    // Todas las solicitudes pendientes (SOLICITADA), las mas viejas primero
+    List<Inscripcion> buscarSolicitudesPendientes();
 
     // Da de baja una inscripcion. Si liberaba un lugar, entra el primero de la lista de espera.
     // Regresa null si todo bien o el texto del error
@@ -62,6 +79,9 @@ public interface IInscripcionService {
 
     // Avisa a los inscritos y a los de la lista de espera que cambio la fecha u hora del evento
     void avisarCambioDeHorario(Evento evento, Agenda agenda);
+
+    // Avisa a los inscritos y a los de la lista de espera que el evento cambio de lugar
+    void avisarCambioDeLugar(Evento evento);
 
     // Revisa todos los eventos: si ya empezaron, los que siguen en espera quedan SIN_CUPO;
     // si empiezan en menos de 24 horas, manda el recordatorio a los inscritos

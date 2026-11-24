@@ -1,0 +1,20 @@
+EventoITCH - Usuarios de prueba (modulos 1 y 2)
+================================================
+Los crea respaldo/migracion_modulos_1_2_2026-11-23.sql
+Usuario para iniciar sesion = numero de control o RFC
+Contraseña de prueba para todas las cuentas: Itch2026
+
+Usuario          Nombre                    Tipo
+---------------  ------------------------  -------------
+ADMIN001         Administrador del Sistema ADMINISTRADOR
+MARL850312AB1    Teodora Villavicencio     ORGANIZADOR
+ORGA0002         Rodrigo Salgado Perez     ORGANIZADOR
+23520101         Carlos Hernandez Lopez    ESTUDIANTE
+23520102         Ana Garcia Torres         ESTUDIANTE
+23520103         Miguel Sanchez Flores     ESTUDIANTE
+23520104         Laura Mendoza Ruiz        ESTUDIANTE
+23520105         Jorge Ramirez Castillo    ESTUDIANTE
+DOC00001         Sofia Morales Diaz        DOCENTE
+NAOP900215XY3    Pedro Navarro Ortiz       INVITADO
+
+Cuentas nuevas que se registren desde /registro (estudiantes e invitados) usan la contraseña que escriban.

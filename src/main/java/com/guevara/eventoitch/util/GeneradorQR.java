@@ -31,7 +31,21 @@ public class GeneradorQR {
      * El resultado siempre mide 64 caracteres (0-9 y a-f).
      */
     public static String generarCodigoHash(Integer idInscripcion, String dia) {
-        String texto = idInscripcion + "-" + dia + "-" + UUID.randomUUID();
+        return cifrar(idInscripcion + "-" + dia + "-" + UUID.randomUUID());
+    }
+
+    /**
+     * Codigo del QR DEL EVENTO para un dia (el que el organizador proyecta en la entrada).
+     * Junta el id del evento, el dia y una clave secreta (application.properties) y lo cifra con SHA-256.
+     * Siempre da el MISMO codigo para el mismo evento y dia, asi no hace falta guardarlo en la BD:
+     * al escanearlo se vuelve a calcular y se compara. Sin la clave nadie puede adivinarlo
+     */
+    public static String generarCodigoDelEvento(Integer idEvento, String dia, String clave) {
+        return cifrar("evento-" + idEvento + "-" + dia + "-" + clave);
+    }
+
+    // Cifra un texto con SHA-256 y lo regresa en hexadecimal (64 caracteres)
+    private static String cifrar(String texto) {
         try {
             // MessageDigest viene en Java: calcula el "resumen" SHA-256 del texto
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");

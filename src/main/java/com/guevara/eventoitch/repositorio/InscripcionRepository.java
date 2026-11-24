@@ -38,6 +38,10 @@ public interface InscripcionRepository extends JpaRepository<Inscripcion, Intege
     // (para revisar que no se inscriba a dos eventos a la misma hora)
     List<Inscripcion> findByEstudianteIdAndEstadoIn(Integer idEstudiante, List<EstadoInscripcion> estados);
 
+    // Todas las inscripciones en cierto estado, en orden de llegada
+    // (con SOLICITADA: las solicitudes que faltan por revisar)
+    List<Inscripcion> findByEstadoOrderByFechaInscripcionAscIdAsc(EstadoInscripcion estado);
+
     // ===================== BUSQUEDAS =====================
 
     // Por nombre del evento: JOIN evento ... WHERE evento.titulo LIKE '%texto%'

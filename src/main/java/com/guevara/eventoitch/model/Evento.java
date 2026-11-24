@@ -48,6 +48,19 @@ public class Evento {
     @Enumerated(EnumType.STRING)
     private EstadoEvento estado = EstadoEvento.PROGRAMADO;
 
+    // Porcentaje minimo de asistencia para recibir la constancia (de 1 a 100).
+    // Lo decide el organizador o el administrador. 100 = tiene que venir todos los dias
+    private Integer porcentajeAsistencia = 100;
+
+    // ===================== METODO DE APOYO =====================
+    // Cuantos dias necesita asistir una persona para su constancia, si el evento dura "totalDias".
+    // Se redondea hacia ARRIBA: con 4 dias y 80% salen 3.2 dias, asi que necesita 4.
+    // La formula (a + b - 1) / b es la division entera redondeada hacia arriba
+    public long diasMinimos(long totalDias) {
+        int porcentaje = porcentajeAsistencia != null ? porcentajeAsistencia : 100;
+        return (totalDias * porcentaje + 99) / 100;
+    }
+
     // ===================== GETTERS Y SETTERS =====================
 
     public Integer getId() {
@@ -114,6 +127,14 @@ public class Evento {
         this.esAlAireLibre = esAlAireLibre;
     }
 
+    public Integer getPorcentajeAsistencia() {
+        return porcentajeAsistencia;
+    }
+
+    public void setPorcentajeAsistencia(Integer porcentajeAsistencia) {
+        this.porcentajeAsistencia = porcentajeAsistencia;
+    }
+
     public EstadoEvento getEstado() {
         return estado;
     }
@@ -128,6 +149,7 @@ public class Evento {
         return "Evento [id=" + id + ", titulo=" + titulo + ", descripcion=" + descripcion
                 + ", categoria=" + categoria + ", espacio=" + espacio
                 + ", organizador=" + organizador + ", cupoMaximo=" + cupoMaximo
-                + ", esAlAireLibre=" + esAlAireLibre + ", estado=" + estado + "]";
+                + ", esAlAireLibre=" + esAlAireLibre + ", estado=" + estado
+                + ", porcentajeAsistencia=" + porcentajeAsistencia + "]";
     }
 }

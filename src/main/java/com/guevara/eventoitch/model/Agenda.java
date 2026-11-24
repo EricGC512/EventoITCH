@@ -3,15 +3,18 @@ package com.guevara.eventoitch.model;
 import jakarta.persistence.*;
 import org.springframework.format.annotation.DateTimeFormat;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
+import java.util.LinkedList;
+import java.util.List;
 
 // El horario de un evento: de que dia a que dia, de que hora a que hora y en que espacio.
 // Cada evento tiene UN solo registro en la agenda. Si dura varios dias, el horario se repite
 // todos los dias (por ejemplo, del 10 al 13 de diciembre, de 10:00 a 14:00) y el resto del dia
-// el espacio queda libre. Tabla "agenda"
+// el espacio queda libre. Los sabados y domingos no se trabaja: se saltan, a menos que el
+// administrador marque "permitirFinDeSemana". Tabla "agenda"
 @Entity
 @Table(name = "agenda")
 public class Agenda {
@@ -50,16 +53,49 @@ public class Agenda {
     @Enumerated(EnumType.STRING)
     private EstadoDisponibilidad estadoDisponibilidad = EstadoDisponibilidad.OCUPADO;
 
+    // false (normal): los sabados y domingos que caigan dentro de las fechas NO son dias del evento
+    // (no hay QR ni asistencia y no cuentan para la constancia).
+    // true: el administrador habilito los fines de semana para este evento
+    private Boolean permitirFinDeSemana = false;
+
     // ===================== METODOS DE APOYO =====================
     // No son columnas de la tabla: se calculan con los datos de arriba.
     // Thymeleaf tambien los puede usar, por ejemplo ${agenda.totalDias}
 
-    // Cuantos dias dura el evento. Del 10 al 13 son 4 dias (por eso el + 1)
-    public long getTotalDias() {
-        if (fechaInicio == null || fechaFin == null) {
-            return 0;
+    // true si el dia es sabado o domingo. getDayOfWeek() regresa el dia de la semana (MONDAY... SUNDAY)
+    public static boolean esFinDeSemana(LocalDate dia) {
+        return dia.getDayOfWeek() == DayOfWeek.SATURDAY || dia.getDayOfWeek() == DayOfWeek.SUNDAY;
+    }
+
+    // true si ese dia hay evento: esta entre la fecha de inicio y la de fin, y no es fin de semana
+    // (o si es fin de semana, el administrador lo permitio)
+    public boolean esDiaDelEvento(LocalDate dia) {
+        if (fechaInicio == null || fechaFin == null || dia.isBefore(fechaInicio) || dia.isAfter(fechaFin)) {
+            return false;
         }
-        return ChronoUnit.DAYS.between(fechaInicio, fechaFin) + 1;
+        return Boolean.TRUE.equals(permitirFinDeSemana) || !esFinDeSemana(dia);
+    }
+
+    // Lista con los dias en que SI hay evento, del primero al ultimo.
+    // Del viernes 11 al lunes 14 (sin fines de semana habilitados) son: viernes 11 y lunes 14
+    public List<LocalDate> getDiasDelEvento() {
+        List<LocalDate> dias = new LinkedList<LocalDate>();
+        if (fechaInicio == null || fechaFin == null) {
+            return dias;
+        }
+        LocalDate dia = fechaInicio;
+        while (!dia.isAfter(fechaFin)) {
+            if (esDiaDelEvento(dia)) {
+                dias.add(dia);
+            }
+            dia = dia.plusDays(1);   // plusDays(1) = el dia siguiente
+        }
+        return dias;
+    }
+
+    // Cuantos dias dura el evento: solo cuentan los dias en que hay evento
+    public long getTotalDias() {
+        return getDiasDelEvento().size();
     }
 
     // Momento exacto en que empieza el evento (primer dia + hora de inicio)
@@ -82,13 +118,21 @@ public class Agenda {
         return !LocalDateTime.now().isBefore(getMomentoFin());
     }
 
-    // true si este horario choca con otro: los dias se enciman Y las horas tambien.
+    // true si este horario choca con otro: tienen algun dia de evento en comun Y las horas se enciman.
     // Del 10 al 13 de 10:00 a 14:00 y del 12 al 15 de 13:00 a 16:00 SI chocan (12 y 13 de 13:00 a 14:00).
-    // Del 10 al 13 de 10:00 a 14:00 y del 10 al 13 de 16:00 a 18:00 NO chocan
+    // Del 10 al 13 de 10:00 a 14:00 y del 10 al 13 de 16:00 a 18:00 NO chocan.
+    // Un evento de lunes a viernes y otro el sabado tampoco chocan, aunque sus fechas se toquen
     public boolean chocaCon(Agenda otra) {
-        boolean diasSeEnciman = !fechaInicio.isAfter(otra.getFechaFin()) && !fechaFin.isBefore(otra.getFechaInicio());
         boolean horasSeEnciman = horaInicio.isBefore(otra.getHoraFin()) && horaFin.isAfter(otra.getHoraInicio());
-        return diasSeEnciman && horasSeEnciman;
+        if (!horasSeEnciman) {
+            return false;
+        }
+        for (LocalDate dia : getDiasDelEvento()) {
+            if (otra.esDiaDelEvento(dia)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ===================== GETTERS Y SETTERS =====================
@@ -149,6 +193,14 @@ public class Agenda {
         this.horaFin = horaFin;
     }
 
+    public Boolean getPermitirFinDeSemana() {
+        return permitirFinDeSemana;
+    }
+
+    public void setPermitirFinDeSemana(Boolean permitirFinDeSemana) {
+        this.permitirFinDeSemana = permitirFinDeSemana;
+    }
+
     public EstadoDisponibilidad getEstadoDisponibilidad() {
         return estadoDisponibilidad;
     }
@@ -165,6 +217,7 @@ public class Agenda {
                 + ", espacio=" + (espacio != null ? espacio.getId() : null)
                 + ", fechaInicio=" + fechaInicio + ", fechaFin=" + fechaFin
                 + ", horaInicio=" + horaInicio + ", horaFin=" + horaFin
-                + ", estadoDisponibilidad=" + estadoDisponibilidad + "]";
+                + ", estadoDisponibilidad=" + estadoDisponibilidad
+                + ", permitirFinDeSemana=" + permitirFinDeSemana + "]";
     }
 }

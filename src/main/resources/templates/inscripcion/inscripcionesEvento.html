@@ -47,8 +47,32 @@
         </div>
     </div>
 
+    <!-- ===================== SOLICITUDES ===================== -->
+    <!-- Docentes, invitados y organizadores mandan una solicitud; aqui se acepta o se rechaza -->
+    <h4>Solicitudes por revisar</h4>
+    <table class="table table-striped table-bordered table-sm">
+        <thead>
+        <tr><th>Participante</th><th>No. control / RFC</th><th>Tipo</th><th>Solicitó</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="tmpInscripcion : ${solicitudes}">
+            <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
+            <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario.nombre}"></td>
+            <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
+            <td>
+                <a th:href="@{/inscripcion/aceptarsolicitud(id=${tmpInscripcion.id}, origen='evento')}" class="btn btn-success btn-sm">
+                    <i class="fa-solid fa-check me-1"></i> Aceptar</a>
+                <a th:href="@{/inscripcion/rechazarsolicitud(id=${tmpInscripcion.id}, origen='evento')}" class="btn btn-outline-danger btn-sm">
+                    <i class="fa-solid fa-xmark me-1"></i> Rechazar</a>
+            </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(solicitudes)}"><td colspan="5">No hay solicitudes pendientes</td></tr>
+        </tbody>
+    </table>
+
     <!-- ===================== INSCRITOS ===================== -->
-    <h4>Inscritos</h4>
+    <h4 class="mt-4">Inscritos</h4>
     <table class="table table-striped table-bordered table-sm">
         <thead>
         <tr><th>Lugar</th><th>Participante</th><th>No. control / RFC</th><th>Tipo</th><th>Se inscribió</th><th>Acciones</th></tr>
@@ -59,7 +83,7 @@
             <td th:text="${iterStat.count}"></td>
             <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
             <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
-            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario.nombre}"></td>
             <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
             <td>
                 <a th:href="@{/qr/codigosinscripcion/{id}(id=${tmpInscripcion.id})}" class="btn btn-dark btn-sm">
@@ -89,7 +113,7 @@
             <td><span class="badge text-bg-warning" th:text="${'Posición ' + iterStat.count}"></span></td>
             <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
             <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
-            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario.nombre}"></td>
             <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
             <td>
                 <!-- Ya no se puede dar de baja cuando el evento empezo -->
@@ -105,7 +129,7 @@
     </table>
 
     <!-- ===================== CANCELADOS / SIN CUPO ===================== -->
-    <h4 class="mt-4">Cancelados y sin cupo</h4>
+    <h4 class="mt-4">Cancelados, rechazados y sin cupo</h4>
     <table class="table table-bordered table-sm">
         <thead>
         <tr><th>Estado</th><th>Participante</th><th>No. control / RFC</th><th>Tipo</th><th>Se inscribió</th></tr>
@@ -117,7 +141,7 @@
                       th:text="${tmpInscripcion.estado}"></span></td>
             <td th:text="${tmpInscripcion.estudiante.nombre + ' ' + tmpInscripcion.estudiante.apellidos}"></td>
             <td th:text="${tmpInscripcion.estudiante.numeroControl}"></td>
-            <td th:text="${tmpInscripcion.estudiante.tipoUsuario}"></td>
+            <td th:text="${tmpInscripcion.estudiante.tipoUsuario.nombre}"></td>
             <td th:text="${#temporals.format(tmpInscripcion.fechaInscripcion, 'dd/MM/yyyy HH:mm:ss')}"></td>
         </tr>
         <tr th:if="${#lists.isEmpty(otras)}"><td colspan="5">Ninguno</td></tr>

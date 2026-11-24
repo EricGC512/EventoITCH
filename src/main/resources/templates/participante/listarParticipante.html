@@ -52,7 +52,7 @@
             <td th:text="${tmpUsuario.nombre + ' ' + tmpUsuario.apellidos}"></td>
             <td th:text="${tmpUsuario.numeroControl}"></td>
             <td th:text="${tmpUsuario.email}"></td>
-            <td th:text="${tmpUsuario.tipoUsuario}"></td>
+            <td th:text="${tmpUsuario.tipoUsuario.nombre}"></td>
             <td>
                 <span th:if="${sinLeer.get(tmpUsuario.id) > 0}" class="badge text-bg-danger" th:text="${sinLeer.get(tmpUsuario.id)}"></span>
                 <span th:if="${sinLeer.get(tmpUsuario.id) == 0}">0</span>

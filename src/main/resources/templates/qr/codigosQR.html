@@ -26,7 +26,7 @@
         <div class="card-body">
             <p class="mb-1"><strong>Participante:</strong>
                 <span th:text="${inscripcion.estudiante.nombre + ' ' + inscripcion.estudiante.apellidos}"></span>
-                (<span th:text="${inscripcion.estudiante.tipoUsuario}"></span>)</p>
+                (<span th:text="${inscripcion.estudiante.tipoUsuario.nombre}"></span>)</p>
             <p class="mb-1"><strong>Evento:</strong> <span th:text="${inscripcion.evento.titulo}"></span>
                 en <span th:text="${inscripcion.evento.espacio.nombre}"></span></p>
             <p class="mb-0" th:if="${agenda != null}"><strong>Horario:</strong>
@@ -42,7 +42,8 @@
 
     <p th:if="${!#lists.isEmpty(codigos)}" class="text-body-secondary">
         Hay un código distinto para cada día del evento y cada uno sirve una sola vez.
-        Se escanea en la entrada desde 30 minutos antes de la hora de inicio.</p>
+        Se escanea en la entrada desde 30 minutos antes de la hora de inicio. También puedes escanear con tu celular
+        el QR del evento que proyecta el organizador.</p>
 
     <div class="row">
         <div class="col-sm-6 col-md-4 col-xl-3 mb-3" th:each="tmpCodigo, iterStat : ${codigos}">
@@ -72,8 +73,12 @@
         </div>
     </div>
 
-    <a th:href="@{/participante/panelparticipante/{id}(id=${inscripcion.estudiante.id})}" class="btn btn-secondary">Panel del participante</a>
-    <a th:href="@{/inscripcion/inscripcionesevento/{id}(id=${inscripcion.evento.id})}" class="btn btn-secondary">Inscripciones del evento</a>
+    <!-- Botones para regresar: el participante a sus inscripciones; el organizador a las del evento -->
+    <a th:if="${esMia}" th:href="@{/mi/inscripciones}" class="btn btn-secondary">Mis inscripciones</a>
+    <th:block th:unless="${esMia}">
+        <a th:href="@{/participante/panelparticipante/{id}(id=${inscripcion.estudiante.id})}" class="btn btn-secondary">Panel del participante</a>
+        <a th:href="@{/inscripcion/inscripcionesevento/{id}(id=${inscripcion.evento.id})}" class="btn btn-secondary">Inscripciones del evento</a>
+    </th:block>
 
 </div>
 </div>

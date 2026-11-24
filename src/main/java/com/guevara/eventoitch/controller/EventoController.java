@@ -1,29 +1,34 @@
 package com.guevara.eventoitch.controller;
-import java.util.LinkedList;
-import java.util.List;
 import com.guevara.eventoitch.model.Agenda;
 import com.guevara.eventoitch.model.Categoria;
-import com.guevara.eventoitch.model.EstadoInscripcion;
-import com.guevara.eventoitch.service.IConstanciaService;
-import com.guevara.eventoitch.service.IInscripcionService;
-import com.guevara.eventoitch.util.Utileria;
 import com.guevara.eventoitch.model.Espacio;
 import com.guevara.eventoitch.model.EstadoEvento;
+import com.guevara.eventoitch.model.EstadoInscripcion;
 import com.guevara.eventoitch.model.Evento;
+import com.guevara.eventoitch.model.TipoUsuario;
 import com.guevara.eventoitch.model.Usuario;
+import com.guevara.eventoitch.service.IAgendaService;
 import com.guevara.eventoitch.service.ICategoriaService;
+import com.guevara.eventoitch.service.IClimaService;
+import com.guevara.eventoitch.service.IConstanciaService;
 import com.guevara.eventoitch.service.IEspacioService;
 import com.guevara.eventoitch.service.IEventoService;
+import com.guevara.eventoitch.service.IInscripcionService;
 import com.guevara.eventoitch.service.IUsuarioService;
+import com.guevara.eventoitch.util.Utileria;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import com.guevara.eventoitch.service.IAgendaService;
+
+import java.util.LinkedList;
+import java.util.List;
 
 // Controlador del modulo de Eventos (el modulo principal).
 // Todas sus rutas empiezan con /evento
@@ -54,24 +59,34 @@ public class EventoController {
     @Autowired
     private IConstanciaService constanciaService;
 
+    // Para mostrar el pronostico y la alerta de clima en el detalle
+    @Autowired
+    private IClimaService climaService;
+
     // ===================== LISTAR =====================
-    // Esta lista es tambien la pantalla de inicio del sistema
+    // El administrador ve todos los eventos; el organizador, solo los suyos
     @GetMapping("/listarevento")
-    public String listar(Model model) {
-        model.addAttribute("listaEvento", eventoService.buscarTodosEventos());
+    public String listar(Authentication authentication, Model model) {
+        Usuario yo = usuarioSesion(authentication);
+        model.addAttribute("listaEvento", eventoService.buscarEventosQuePuedeAdministrar(yo));
         return "evento/listarEvento";
     }
 
     // ===================== CREAR =====================
     // URL: /evento/creareventos -> muestra el formulario vacio
     @GetMapping("/creareventos")
-    public String mostrarFormularioCrear(Model model) {
+    public String mostrarFormularioCrear(Authentication authentication, Model model) {
         Evento evento = new Evento();
         // objetos vacios para que th:field pueda llenar categoria.id, espacio.id y organizador.id;
         // sin ellos Thymeleaf no encuentra donde poner el id elegido en cada <select>
         evento.setCategoria(new Categoria());
         evento.setEspacio(new Espacio());
         evento.setOrganizador(new Usuario());
+        // El organizador crea eventos a su nombre (en el formulario su nombre sale fijo)
+        Usuario yo = usuarioSesion(authentication);
+        if (yo.esTipo(TipoUsuario.ORGANIZADOR)) {
+            evento.setOrganizador(yo);
+        }
         model.addAttribute("evento", evento);
         agregarCatalogos(model);
         return "evento/formEvento";
@@ -80,7 +95,7 @@ public class EventoController {
     // Recibe el formulario de CREAR y de EDITAR (es el mismo formulario)
     // id vacio -> INSERT | id con valor (campo oculto) -> UPDATE
     @PostMapping("/guardarevento")
-    public String guardar(Evento evento, BindingResult result, Model model,
+    public String guardar(Evento evento, BindingResult result, Model model, Authentication authentication,
                           RedirectAttributes attributes) {
         if (result.hasErrors()) {
             for (ObjectError error : result.getAllErrors()) {
@@ -88,6 +103,15 @@ public class EventoController {
             }
             agregarCatalogos(model);
             return "evento/formEvento";
+        }
+
+        // El organizador solo puede editar SUS eventos, y los eventos que crea quedan a su nombre
+        Usuario yo = usuarioSesion(authentication);
+        if (evento.getId() != null && !eventoService.puedeAdministrar(eventoService.buscarEventoPorId(evento.getId()), yo)) {
+            throw new AccessDeniedException("Solo puedes editar tus propios eventos");
+        }
+        if (yo.esTipo(TipoUsuario.ORGANIZADOR)) {
+            evento.setOrganizador(yo);
         }
 
         // trim() quita los espacios del inicio y del final del titulo (igual que en Categorias y Espacios)
@@ -149,11 +173,12 @@ public class EventoController {
 
     // ===================== EDITAR =====================
     @GetMapping("/editarevento/{id}")
-    public String mostrarFormularioEditar(@PathVariable("id") Integer id, Model model) {
+    public String mostrarFormularioEditar(@PathVariable("id") Integer id, Authentication authentication, Model model) {
         Evento evento = eventoService.buscarEventoPorId(id);
         if (evento == null) {
             return "redirect:/evento/listarevento";
         }
+        revisarPermiso(evento, authentication);
         model.addAttribute("evento", evento);
         agregarCatalogos(model);
         // se reutiliza el mismo formulario de alta, ya con los datos cargados
@@ -162,16 +187,22 @@ public class EventoController {
 
     // ===================== DETALLE =====================
     @GetMapping("/detalleevento/{id}")
-    public String verDetalle(@PathVariable("id") Integer id, Model model) {
+    public String verDetalle(@PathVariable("id") Integer id, Authentication authentication, Model model) {
         Evento evento = eventoService.buscarEventoPorId(id);
         model.addAttribute("evento", evento);
         if (evento != null) {
+            revisarPermiso(evento, authentication);
             // El horario del evento y los contadores de inscripciones y constancias
             model.addAttribute("agenda", agendaService.buscarAgendaDeEvento(id));
             model.addAttribute("totalInscritos", inscripcionService.contarInscritos(id));
             model.addAttribute("totalEspera",
                     inscripcionService.buscarPorEventoYEstado(id, EstadoInscripcion.EN_LISTA_ESPERA).size());
             model.addAttribute("totalConstancias", constanciaService.buscarPorEvento(id).size());
+            model.addAttribute("totalSolicitudes",
+                    inscripcionService.buscarPorEventoYEstado(id, EstadoInscripcion.SOLICITADA).size());
+            // Clima (solo importa si es al aire libre)
+            model.addAttribute("pronostico", climaService.buscarPorEvento(id));
+            model.addAttribute("alertaClima", climaService.tieneAlerta(id));
             // para mostrar el boton "Inscribir participante" solo si todavia se puede
             model.addAttribute("aceptaInscripciones", inscripcionService.aceptaInscripciones(evento));
         }
@@ -181,7 +212,11 @@ public class EventoController {
     // ===================== ELIMINAR (borrado REAL) =====================
     // Los eventos no llevan estatus activo/inactivo, por eso aqui si se borra de la BD
     @GetMapping("/eliminarevento")
-    public String eliminar(@RequestParam("id") Integer id, RedirectAttributes attributes) {
+    public String eliminar(@RequestParam("id") Integer id, Authentication authentication, RedirectAttributes attributes) {
+        Evento evento = eventoService.buscarEventoPorId(id);
+        if (evento != null) {
+            revisarPermiso(evento, authentication);
+        }
         System.out.println("El evento eliminado es: " + id);
         try {
             eventoService.eliminarEvento(id);
@@ -200,36 +235,61 @@ public class EventoController {
 
     // URL: /evento/buscarporid?id=3
     @GetMapping("/buscarporid")
-    public String buscarPorId(@RequestParam("id") Integer id, Model model) {
+    public String buscarPorId(@RequestParam("id") Integer id, Authentication authentication, Model model) {
         // findById regresa UN evento (o null); la pagina espera una LISTA
         List<Evento> lista = new LinkedList<Evento>();
         Evento evento = eventoService.buscarEventoPorId(id);
         if (evento != null) {
             lista.add(evento);
         }
-        model.addAttribute("listaEvento", lista);
+        model.addAttribute("listaEvento", soloLosQuePuedeVer(lista, authentication));
         model.addAttribute("busqueda", "ID = " + id);
         return "evento/listarEvento";
     }
 
     // URL: /evento/buscarpornombre?nombre=torneo
     @GetMapping("/buscarpornombre")
-    public String buscarPorNombre(@RequestParam("nombre") String nombre, Model model) {
+    public String buscarPorNombre(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
         // El "nombre" del evento es su atributo titulo
-        model.addAttribute("listaEvento", eventoService.buscarEventosPorTitulo(nombre));
+        model.addAttribute("listaEvento", soloLosQuePuedeVer(eventoService.buscarEventosPorTitulo(nombre), authentication));
         model.addAttribute("busqueda", "nombre contiene \"" + nombre + "\"");
         return "evento/listarEvento";
     }
 
     // URL: /evento/buscarporlugar?lugar=sala
     @GetMapping("/buscarporlugar")
-    public String buscarPorLugar(@RequestParam("lugar") String lugar, Model model) {
+    public String buscarPorLugar(@RequestParam("lugar") String lugar, Authentication authentication, Model model) {
         // Busca por el NOMBRE DEL ESPACIO donde se hace el evento (con JOIN)
-        model.addAttribute("listaEvento", eventoService.buscarEventosPorLugar(lugar));
+        model.addAttribute("listaEvento", soloLosQuePuedeVer(eventoService.buscarEventosPorLugar(lugar), authentication));
         model.addAttribute("busqueda", "lugar contiene \"" + lugar + "\"");
         return "evento/listarEvento";
     }
-    // ===================== METODO DE APOYO =====================
+    // ===================== METODOS DE APOYO =====================
+
+    // El usuario que inicio sesion
+    private Usuario usuarioSesion(Authentication authentication) {
+        return usuarioService.buscarPorUsername(authentication.getName());
+    }
+
+    // El organizador solo puede ver y manejar SUS eventos; si no, ve la pagina "No tienes acceso"
+    private void revisarPermiso(Evento evento, Authentication authentication) {
+        if (!eventoService.puedeAdministrar(evento, usuarioSesion(authentication))) {
+            throw new AccessDeniedException("Este evento no es tuyo");
+        }
+    }
+
+    // De una lista de eventos, deja solo los que el usuario puede administrar (para las busquedas)
+    private List<Evento> soloLosQuePuedeVer(List<Evento> lista, Authentication authentication) {
+        Usuario yo = usuarioSesion(authentication);
+        List<Evento> visibles = new LinkedList<Evento>();
+        for (Evento evento : lista) {
+            if (eventoService.puedeAdministrar(evento, yo)) {
+                visibles.add(evento);
+            }
+        }
+        return visibles;
+    }
+
     // Manda a la vista todo lo que necesitan los <select>
     private void agregarCatalogos(Model model) {
         model.addAttribute("categorias", categoriaService.buscarTodasCategoria());

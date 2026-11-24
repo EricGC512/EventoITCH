@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EventoITCH | Crear cuenta</title>
+
+    <!-- pagina de registro con el mismo estilo del login (plantilla AdminLTE 4) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/source-sans-3@5.3.0/index.css">
+    <link rel="stylesheet" th:href="@{/adminlte/css/adminlte.min.css}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+</head>
+<body class="register-page bg-body-secondary">
+<main class="register-box" style="width: 520px; max-width: 95%;">
+    <div class="register-logo">
+        <img th:src="@{/images/logo-itch.png}" alt="ITCH" height="60"><br>
+        <b>Evento</b>ITCH
+    </div>
+
+    <div class="card">
+        <div class="card-body register-card-body">
+            <p class="register-box-msg">Crea tu cuenta</p>
+
+            <div th:if="${error != null}" class="alert alert-danger py-2" th:text="${error}"></div>
+
+            <!-- enctype="multipart/form-data" es obligatorio para poder subir la foto.
+                 th:object + th:field: si hubo un error, se conserva lo que ya se habia escrito -->
+            <form th:action="@{/guardarregistro}" th:object="${usuario}" method="post" enctype="multipart/form-data">
+
+                <!-- Solo estudiantes e invitados se registran solos -->
+                <div class="mb-3">
+                    <label class="form-label d-block">Soy:</label>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="tipo" id="tipoEstudiante" value="ESTUDIANTE"
+                               th:checked="${tipo == 'ESTUDIANTE'}">
+                        <label class="form-check-label" for="tipoEstudiante">Estudiante del Tecnológico</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="tipo" id="tipoInvitado" value="INVITADO"
+                               th:checked="${tipo == 'INVITADO'}">
+                        <label class="form-check-label" for="tipoInvitado">Invitado (de otra institución)</label>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="numeroControl" class="form-label">Número de control (estudiantes) o RFC (invitados)</label>
+                    <input type="text" class="form-control text-uppercase" id="numeroControl" th:field="*{numeroControl}"
+                           maxlength="13" placeholder="23520341 o GUCE020512AB1" required>
+                    <div class="form-text">Con este dato vas a iniciar sesión.</div>
+                </div>
+
+                <div class="row">
+                    <div class="col-sm-6 mb-3">
+                        <label for="nombre" class="form-label">Nombre</label>
+                        <input type="text" class="form-control" id="nombre" th:field="*{nombre}" required>
+                    </div>
+                    <div class="col-sm-6 mb-3">
+                        <label for="apellidos" class="form-label">Apellidos</label>
+                        <input type="text" class="form-control" id="apellidos" th:field="*{apellidos}" required>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-sm-6 mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" th:field="*{email}" required>
+                    </div>
+                    <div class="col-sm-6 mb-3">
+                        <label for="telefono" class="form-label">Teléfono</label>
+                        <input type="tel" class="form-control" id="telefono" th:field="*{telefono}">
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="password" class="form-label">Contraseña</label>
+                    <input type="password" class="form-control" id="password" name="password" minlength="6" required>
+                </div>
+
+                <div class="mb-3">
+                    <label for="archivoImagen" class="form-label">Fotografía (opcional)</label>
+                    <input type="file" class="form-control" id="archivoImagen" name="archivoImagen" accept="image/*">
+                </div>
+
+                <div class="d-grid mb-3">
+                    <button type="submit" class="btn btn-primary">Crear cuenta</button>
+                </div>
+            </form>
+
+            <p class="mb-0 text-center"><a th:href="@{/login}">Ya tengo cuenta</a></p>
+        </div>
+    </div>
+</main>
+</body>
+</html>

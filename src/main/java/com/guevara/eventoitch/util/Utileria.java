@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 // Metodos de apoyo para guardar y borrar las fotos de los espacios en el disco,
@@ -72,6 +73,20 @@ public class Utileria {
         return fecha.format(FORMATO_FECHA);
     }
 
+    // Nombres de los dias. getDayOfWeek().getValue() regresa 1 para lunes ... 7 para domingo,
+    // por eso la posicion 0 esta vacia
+    private static final String[] DIAS = {"", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"};
+
+    // "sábado" para el 12/12/2026
+    public static String nombreDia(LocalDate fecha) {
+        return DIAS[fecha.getDayOfWeek().getValue()];
+    }
+
+    // "sábado 12/12/2026"
+    public static String formatoFechaConDia(LocalDate fecha) {
+        return nombreDia(fecha) + " " + formatoFecha(fecha);
+    }
+
     /**
      * Describe con palabras el horario de un evento, para los avisos.
      * Un dia:      "el 10/12/2026, de 10:00 a 14:00"
@@ -82,7 +97,13 @@ public class Utileria {
         if (agenda.getFechaInicio().equals(agenda.getFechaFin())) {
             return "el " + formatoFecha(agenda.getFechaInicio()) + ", " + horas;
         }
+        // Si entre las fechas hay sabados o domingos que no son dias del evento, se aclara
+        String finDeSemana = "";
+        long diasCalendario = ChronoUnit.DAYS.between(agenda.getFechaInicio(), agenda.getFechaFin()) + 1;
+        if (agenda.getTotalDias() < diasCalendario) {
+            finDeSemana = " (sin sábados ni domingos)";
+        }
         return "del " + formatoFecha(agenda.getFechaInicio()) + " al " + formatoFecha(agenda.getFechaFin())
-                + ", " + horas;
+                + finDeSemana + ", " + horas;
     }
 }

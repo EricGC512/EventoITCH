@@ -103,9 +103,10 @@ public class ConstanciaServiceJPA implements IConstanciaService {
         long diasDelEvento = agenda.getTotalDias();
 
         for (Inscripcion inscripcion : inscripcionService.buscarPorEventoYEstado(idEvento, EstadoInscripcion.INSCRITO)) {
-            // 1) Solo quien asistio TODOS los dias
+            // 1) Solo quien llego al porcentaje de asistencia que pidio el organizador.
+            //    Por ejemplo, 4 dias con 75% -> necesita 3 dias
             long diasAsistidos = asistenciaService.contarAsistencias(inscripcion.getId());
-            if (diasAsistidos < diasDelEvento) {
+            if (diasAsistidos < evento.diasMinimos(diasDelEvento)) {
                 continue;
             }
             // 2) Si ya tiene su constancia, no se genera otra
@@ -147,7 +148,11 @@ public class ConstanciaServiceJPA implements IConstanciaService {
             // Si alguien borro el archivo de la carpeta, se vuelve a generar con los mismos datos
             if (!archivo.exists()) {
                 Agenda agenda = agendaService.buscarAgendaDeEvento(constancia.getEvento().getId());
-                guardarArchivo(constancia, agenda, agenda.getTotalDias());
+                Inscripcion inscripcion = inscripcionService.buscarPorEventoYParticipante(
+                        constancia.getEvento().getId(), constancia.getEstudiante().getId());
+                long diasAsistidos = inscripcion != null
+                        ? asistenciaService.contarAsistencias(inscripcion.getId()) : agenda.getTotalDias();
+                guardarArchivo(constancia, agenda, diasAsistidos);
             }
             // Files.readAllBytes lee todo el archivo y lo regresa como arreglo de bytes
             return Files.readAllBytes(archivo.toPath());

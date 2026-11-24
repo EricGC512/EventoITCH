@@ -43,6 +43,18 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
+        <!-- Spring Security: inicio de sesion, contraseñas cifradas y permisos por tipo de usuario
+             (igual que en EmpleosMVC) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <!-- Para usar sec:authorize y sec:authentication en las paginas de Thymeleaf -->
+        <dependency>
+            <groupId>org.thymeleaf.extras</groupId>
+            <artifactId>thymeleaf-extras-springsecurity6</artifactId>
+        </dependency>
+
         <!-- OpenPDF: libreria para generar las constancias en PDF -->
         <dependency>
             <groupId>com.github.librepdf</groupId>

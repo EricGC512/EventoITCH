@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" data-bs-theme="light">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <title>Formulario de Horario</title>
@@ -31,15 +31,13 @@
         <!-- al editar, el id viaja oculto: vacio = horario nuevo, con valor = save() hace UPDATE -->
         <input type="hidden" th:field="*{id}">
 
-        <!-- El espacio NO se elige aqui: el horario se agenda en el espacio del evento
-             (el que aparece entre parentesis). Para cambiarlo, se edita el evento -->
-        <!-- "volver" dice a donde regresar despues de guardar (al evento o a la agenda) -->
+        <!-- "volver" dice a donde regresar despues de guardar (al evento, al clima o a la agenda) -->
         <input type="hidden" name="volver" th:value="${volver}">
 
         <!-- Al editar, o si se llego desde el detalle del evento, el evento ya esta elegido
              y no se puede cambiar: se muestra su nombre y su id viaja en un campo oculto -->
         <div class="mb-3" th:if="${eventoFijo != null}">
-            <label for="eventoTexto" class="form-label">Evento (espacio)</label>
+            <label for="eventoTexto" class="form-label">Evento (su espacio actual)</label>
             <!-- bg-body-secondary: fondo gris para que se vea que no se puede cambiar -->
             <input type="text" class="form-control bg-body-secondary" id="eventoTexto" readonly
                    th:value="${eventoFijo.titulo + ' (' + eventoFijo.espacio.nombre + ')'}">
@@ -50,12 +48,26 @@
             <label for="evento" class="form-label">Evento (espacio)</label>
             <select class="form-select" id="evento" th:field="*{evento.id}" required>
                 <option value="">-- Seleccione un evento --</option>
+                <!-- data-espacio guarda el lugar del evento para traerlo al <select> de espacios -->
                 <option th:each="tmpEvento : ${eventos}"
                         th:value="${tmpEvento.id}"
+                        th:data-espacio="${tmpEvento.espacio.id}"
                         th:text="${tmpEvento.titulo + ' (' + tmpEvento.espacio.nombre + ')'}"></option>
             </select>
-            <div class="form-text">Solo aparecen los eventos que todavía no tienen horario. El horario se agenda
-                en el espacio del evento; para cambiarlo, edita el evento.</div>
+            <div class="form-text">Solo aparecen tus eventos que todavía no tienen horario.</div>
+        </div>
+
+        <!-- El lugar: se trae el del evento, pero se puede cambiar por si ese lugar ya esta ocupado.
+             Si cambia, el evento tambien cambia de lugar y se avisa a los inscritos -->
+        <div class="mb-3">
+            <label for="espacio" class="form-label">Lugar (espacio)</label>
+            <select class="form-select" id="espacio" th:field="*{espacio.id}" required>
+                <option value="">-- Seleccione un espacio --</option>
+                <option th:each="tmpEspacio : ${espacios}"
+                        th:value="${tmpEspacio.id}"
+                        th:text="${tmpEspacio.nombre + ' (capacidad: ' + tmpEspacio.capacidad + ')'}"></option>
+            </select>
+            <div class="form-text">Al elegir el evento se trae su lugar. Si ya está ocupado en ese horario, elige otro.</div>
         </div>
 
         <!-- Fechas del evento: si dura un solo dia, inicio y fin son la misma fecha -->
@@ -84,7 +96,21 @@
             </div>
         </div>
         <div class="form-text mb-3">Si el evento dura varios dias, el horario se repite todos los dias
-            (por ejemplo, del 10 al 13 de diciembre de 10:00 a 14:00).</div>
+            (por ejemplo, del 10 al 13 de diciembre de 10:00 a 14:00). Los sábados y domingos no se trabaja:
+            si quedan entre las fechas, esos días no cuentan como días del evento.</div>
+
+        <!-- Solo el ADMINISTRADOR puede habilitar los fines de semana (sec:authorize oculta la casilla a los demas,
+             y el controlador tambien lo revisa) -->
+        <div class="form-check mb-3" sec:authorize="hasAuthority('ADMINISTRADOR')">
+            <input class="form-check-input" type="checkbox" id="permitirFinDeSemana" th:field="*{permitirFinDeSemana}">
+            <label class="form-check-label" for="permitirFinDeSemana">
+                Habilitar sábados y domingos para este evento (excepción que autoriza el administrador)</label>
+        </div>
+        <div class="alert alert-light border py-2" sec:authorize="!hasAuthority('ADMINISTRADOR')">
+            <span th:if="${agenda.permitirFinDeSemana}">El administrador habilitó los fines de semana para este evento.</span>
+            <span th:unless="${agenda.permitirFinDeSemana}">Si el evento necesita un sábado o un domingo,
+                pídele al administrador que lo habilite.</span>
+        </div>
 
         <!-- Solo al editar: DISPONIBLE libera el espacio, OCUPADO lo aparta.
              Un horario nuevo nace OCUPADO -->
@@ -102,7 +128,8 @@
         <!-- Cancelar regresa a la pagina de donde se vino -->
         <a th:if="${volver == 'evento'}" th:href="@{/evento/detalleevento/{id}(id=${agenda.evento.id})}"
            class="btn btn-secondary">Cancelar</a>
-        <a th:if="${volver != 'evento'}" th:href="@{/agenda/listaragenda}" class="btn btn-secondary">Cancelar</a>
+        <a th:if="${volver == 'clima'}" th:href="@{/clima/listarclima}" class="btn btn-secondary">Cancelar</a>
+        <a th:if="${volver != 'evento' and volver != 'clima'}" th:href="@{/agenda/listaragenda}" class="btn btn-secondary">Cancelar</a>
     </form>
 
 </div>
@@ -116,5 +143,17 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <!-- JS de la plantilla AdminLTE (boton para ocultar el menu lateral) -->
 <script th:src="@{/adminlte/js/adminlte.min.js}"></script>
+<script>
+    // Al elegir un evento se trae su lugar al <select> de espacios (lo guarda el atributo data-espacio)
+    const selectEvento = document.getElementById('evento');
+    if (selectEvento) {
+        selectEvento.addEventListener('change', function () {
+            const espacio = this.options[this.selectedIndex].getAttribute('data-espacio');
+            if (espacio) {
+                document.getElementById('espacio').value = espacio;
+            }
+        });
+    }
+</script>
 </body>
 </html>

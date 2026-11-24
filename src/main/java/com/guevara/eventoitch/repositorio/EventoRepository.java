@@ -25,6 +25,10 @@ public interface EventoRepository extends JpaRepository<Evento, Integer> {
     // (para no eliminar una categoria que todavia usa algun evento)
     List<Evento> findByCategoriaId(Integer idCategoria);
 
+    // Eventos de un organizador: SELECT * FROM evento WHERE idOrganizador = ?
+    // (el organizador solo ve y maneja SUS eventos)
+    List<Evento> findByOrganizadorId(Integer idOrganizador);
+
     // Eventos de un espacio: SELECT * FROM evento WHERE idEspacio = ?
     // (para no eliminar un espacio en uso y para revisar su capacidad al editarlo)
     List<Evento> findByEspacioId(Integer idEspacio);

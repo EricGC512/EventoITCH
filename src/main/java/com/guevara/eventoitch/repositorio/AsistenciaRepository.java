@@ -11,8 +11,12 @@ public interface AsistenciaRepository extends JpaRepository<Asistencia, Integer>
     // Asistencias de una inscripcion (una por cada dia que fue)
     List<Asistencia> findByInscripcionIdOrderByFechaHoraEntradaAsc(Integer idInscripcion);
 
-    // Cuantos dias ha asistido: SELECT COUNT(*) FROM asistencia WHERE idInscripcion = ?
-    long countByInscripcionId(Integer idInscripcion);
+    // Cuantos dias ha asistido: SELECT COUNT(*) FROM asistencia WHERE idInscripcion = ? AND asistio = ?
+    // (con asistio = true; si el administrador cambio un registro a "no asistio", ese ya no cuenta)
+    long countByInscripcionIdAndAsistio(Integer idInscripcion, Boolean asistio);
+
+    // Historial de asistencias de una persona, las mas nuevas primero
+    List<Asistencia> findByEstudianteIdOrderByFechaHoraEntradaDesc(Integer idEstudiante);
 
     // Asistencia de una inscripcion en un dia: fechaHoraEntrada BETWEEN (dia 00:00) AND (dia 23:59:59)
     // Sirve para no registrar dos veces el mismo dia

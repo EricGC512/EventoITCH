@@ -1,8 +1,8 @@
 package com.guevara.eventoitch.model;
 import jakarta.persistence.*;
 
-// Por ahora el usuario solo se usa para elegir al organizador de un evento;
-// las pantallas de usuarios llegan con el modulo 1.
+// Modulo 1: los usuarios del sistema (estudiantes, docentes, invitados, organizadores y administradores).
+// Sus datos para iniciar sesion (username y contraseña) estan en la tabla autenticacion (modulo 2).
 // @Entity: le dice a JPA que esta clase representa una TABLA de la base de datos
 @Entity
 // @Table: nombre que tendra la tabla en MySQL
@@ -18,7 +18,9 @@ public class Usuario {
     private String nombre;
     private String apellidos;
 
-    // Para estudiantes guarda el numero de control y para docentes el RFC
+    // Estudiantes y docentes: numero de control (8 caracteres).
+    // Invitados (personas de fuera del tecnologico): RFC (13 caracteres).
+    // Tambien es su username para iniciar sesion
     private String numeroControl;
 
     private String email;
@@ -27,13 +29,21 @@ public class Usuario {
     // Nombre del archivo de la foto. Si no se asigna ninguna, usa la imagen por defecto
     private String fotografia = "noImagen.jpg";
 
-    // @Enumerated(EnumType.STRING): guarda en la BD el TEXTO del enum ("ESTUDIANTE")
-    // y no su posicion (0, 1, 2...)
-    @Enumerated(EnumType.STRING)
+    // Relacion Many to One: muchos usuarios -> un tipo de usuario.
+    // @JoinColumn crea en la tabla usuario la columna "idTipoUsuario",
+    // que es LLAVE FORANEA hacia tipousuario(id)
+    @ManyToOne
+    @JoinColumn(name = "idTipoUsuario")
     private TipoUsuario tipoUsuario;
 
     // Borrado logico: 1 = activo, 0 = inactivo. Todo registro nuevo nace activo
     private Integer estatus = 1;
+
+    // ===================== METODO DE APOYO =====================
+    // true si el usuario es del tipo indicado. En Thymeleaf: ${usuario.esTipo('ESTUDIANTE')}
+    public boolean esTipo(String nombreTipo) {
+        return tipoUsuario != null && tipoUsuario.getNombre().equals(nombreTipo);
+    }
 
     // ===================== GETTERS Y SETTERS =====================
 

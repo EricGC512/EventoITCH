@@ -8,6 +8,7 @@ import com.guevara.eventoitch.model.EstadoInscripcion;
 import com.guevara.eventoitch.model.Evento;
 import com.guevara.eventoitch.model.Inscripcion;
 import com.guevara.eventoitch.model.MetodoValidacion;
+import com.guevara.eventoitch.model.Usuario;
 import com.guevara.eventoitch.repositorio.AsistenciaRepository;
 import com.guevara.eventoitch.service.IAgendaService;
 import com.guevara.eventoitch.service.IAsistenciaService;
@@ -22,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class AsistenciaServiceJPA implements IAsistenciaService {
@@ -59,16 +61,39 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
     }
 
     @Override
+    public Asistencia buscarPorId(Integer id) {
+        Optional<Asistencia> optional = repoAsistencia.findById(id);
+        if (optional.isPresent())
+            return optional.get();
+        return null;
+    }
+
+    @Override
+    public List<Asistencia> buscarPorParticipante(Integer idUsuario) {
+        return repoAsistencia.findByEstudianteIdOrderByFechaHoraEntradaDesc(idUsuario);
+    }
+
+    @Override
     public long contarAsistencias(Integer idInscripcion) {
-        return repoAsistencia.countByInscripcionId(idInscripcion);
+        return repoAsistencia.countByInscripcionIdAndAsistio(idInscripcion, true);
     }
 
     @Override
     public boolean asistioElDia(Integer idInscripcion, LocalDate dia) {
+        for (Asistencia asistencia : registrosDelDia(idInscripcion, dia)) {
+            if (Boolean.TRUE.equals(asistencia.getAsistio())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Los registros de una inscripcion en un dia (con asistio = true o false)
+    private List<Asistencia> registrosDelDia(Integer idInscripcion, LocalDate dia) {
         // Del inicio del dia (00:00) al ultimo instante (23:59:59.999...)
         LocalDateTime desde = dia.atStartOfDay();
         LocalDateTime hasta = dia.atTime(LocalTime.MAX);
-        return !repoAsistencia.findByInscripcionIdAndFechaHoraEntradaBetween(idInscripcion, desde, hasta).isEmpty();
+        return repoAsistencia.findByInscripcionIdAndFechaHoraEntradaBetween(idInscripcion, desde, hasta);
     }
 
     @Override
@@ -82,7 +107,8 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
         }
         LocalDateTime ahora = LocalDateTime.now();
         LocalDate hoy = ahora.toLocalDate();
-        if (hoy.isBefore(agenda.getFechaInicio()) || hoy.isAfter(agenda.getFechaFin())) {
+        // hoy tiene que ser un dia del evento (los fines de semana no habilitados no cuentan)
+        if (!agenda.esDiaDelEvento(hoy)) {
             return false;
         }
         LocalDateTime abre = LocalDateTime.of(hoy, agenda.getHoraInicio()).minusMinutes(MINUTOS_ANTES);
@@ -122,6 +148,36 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
         // 5) El QR queda usado
         codigo.setFueUsado(true);
         codigoQRService.guardar(codigo);
+        return null;
+    }
+
+    // ===================== QR DEL EVENTO (OPCION B) =====================
+    // El organizador proyecta el QR del evento del dia; el participante lo escanea con su celular
+    // (con su sesion iniciada) y se registra SU asistencia
+
+    @Override
+    public String registrarConQRDelEvento(Integer idEvento, String codigo, Usuario usuario) {
+        // 1) El codigo debe ser el del evento y el de HOY (el de ayer ya no sirve)
+        LocalDate hoy = LocalDate.now();
+        if (codigo == null || !codigo.equals(codigoQRService.codigoDelEvento(idEvento, hoy))) {
+            return "Este código QR no es el del evento de hoy";
+        }
+        // 2) Quien lo escaneo debe estar registrado en el evento
+        Inscripcion inscripcion = inscripcionService.buscarPorEventoYParticipante(idEvento, usuario.getId());
+        if (inscripcion == null) {
+            return "No estás registrado en este evento";
+        }
+        // 3) Las mismas reglas que la asistencia manual (inscripcion, evento y horario)
+        String error = registrar(inscripcion, MetodoValidacion.QR);
+        if (error != null) {
+            return error;
+        }
+        // 4) Si tenia QR personal para hoy, tambien queda usado
+        CodigoQR personal = codigoQRService.buscarPorInscripcionYDia(inscripcion.getId(), hoy);
+        if (personal != null) {
+            personal.setFueUsado(true);
+            codigoQRService.guardar(personal);
+        }
         return null;
     }
 
@@ -199,10 +255,10 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
             return "El evento no tiene horario en la agenda";
         }
 
-        // 3) Hoy debe ser uno de los dias del evento
+        // 3) Hoy debe ser uno de los dias del evento (los sabados y domingos no habilitados no cuentan)
         LocalDateTime ahora = LocalDateTime.now();
         LocalDate hoy = ahora.toLocalDate();
-        if (hoy.isBefore(agenda.getFechaInicio()) || hoy.isAfter(agenda.getFechaFin())) {
+        if (!agenda.esDiaDelEvento(hoy)) {
             return "Hoy no hay evento. El evento es " + Utileria.describirHorario(agenda);
         }
 
@@ -218,8 +274,8 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
             return "El horario de hoy ya termino (" + agenda.getHoraFin() + "); ya no se puede registrar asistencia";
         }
 
-        // 5) Una sola asistencia por dia
-        if (asistioElDia(inscripcion.getId(), hoy)) {
+        // 5) Un solo registro por dia (si el administrador lo marco como "no asistio", solo el lo puede cambiar)
+        if (!registrosDelDia(inscripcion.getId(), hoy).isEmpty()) {
             return inscripcion.getEstudiante().getNombre() + " ya tiene registrada su asistencia de hoy";
         }
 
@@ -233,6 +289,66 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
         asistencia.setAsistio(true);
         repoAsistencia.save(asistencia);
         System.out.println("Asistencia registrada: " + asistencia);
+        return null;
+    }
+
+    // ===================== SOLO EL ADMINISTRADOR =====================
+
+    @Override
+    public String cambiarAsistio(Integer idAsistencia) {
+        Asistencia asistencia = buscarPorId(idAsistencia);
+        if (asistencia == null) {
+            return "No se encontro el registro de asistencia";
+        }
+        // Si decia que si asistio, ahora dice que no (y al reves)
+        asistencia.setAsistio(!Boolean.TRUE.equals(asistencia.getAsistio()));
+        repoAsistencia.save(asistencia);
+        System.out.println("Asistencia cambiada por el administrador: " + asistencia);
+        return null;
+    }
+
+    @Override
+    public void eliminarAsistencia(Integer idAsistencia) {
+        if (repoAsistencia.existsById(idAsistencia)) {
+            repoAsistencia.deleteById(idAsistencia);
+        }
+    }
+
+    @Override
+    public String registrarDiaPasado(Integer idEvento, String numeroControl, LocalDate dia) {
+        if (numeroControl == null || numeroControl.isBlank() || dia == null) {
+            return "Escribe el numero de control y el dia";
+        }
+        Inscripcion inscripcion = inscripcionService.buscarPorEventoYNumeroControl(idEvento, numeroControl.trim());
+        if (inscripcion == null) {
+            return "Nadie con el numero de control " + numeroControl.trim() + " esta registrado en este evento";
+        }
+        if (inscripcion.getEstado() != EstadoInscripcion.INSCRITO) {
+            return inscripcion.getEstudiante().getNombre() + " no tiene lugar en el evento (su inscripcion esta "
+                    + inscripcion.getEstado() + ")";
+        }
+        Agenda agenda = agendaService.buscarAgendaDeEvento(idEvento);
+        if (agenda == null || !agenda.esDiaDelEvento(dia)) {
+            return "El " + Utileria.formatoFecha(dia) + " no es un dia del evento";
+        }
+        // Dias futuros no: la asistencia de mañana todavia no puede existir
+        if (dia.isAfter(LocalDate.now())) {
+            return "No se puede registrar la asistencia de un dia que todavia no llega";
+        }
+        if (!registrosDelDia(inscripcion.getId(), dia).isEmpty()) {
+            return inscripcion.getEstudiante().getNombre() + " ya tiene un registro el " + Utileria.formatoFecha(dia)
+                    + "; si esta mal, cambialo en la tabla de registros";
+        }
+        // Se guarda como si hubiera entrado a la hora de inicio de ese dia
+        Asistencia asistencia = new Asistencia();
+        asistencia.setInscripcion(inscripcion);
+        asistencia.setEvento(inscripcion.getEvento());
+        asistencia.setEstudiante(inscripcion.getEstudiante());
+        asistencia.setFechaHoraEntrada(LocalDateTime.of(dia, agenda.getHoraInicio()));
+        asistencia.setMetodoValidacion(MetodoValidacion.MANUAL);
+        asistencia.setAsistio(true);
+        repoAsistencia.save(asistencia);
+        System.out.println("Asistencia de un dia pasado registrada por el administrador: " + asistencia);
         return null;
     }
 

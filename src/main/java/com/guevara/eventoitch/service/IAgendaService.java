@@ -17,6 +17,10 @@ public interface IAgendaService {
     // Horarios de un evento (para el detalle del evento)
     List<Agenda> buscarAgendasPorEvento(Integer idEvento);
 
+    // Horarios de eventos que estan pasando hoy o que todavia no empiezan (sin cancelados ni finalizados).
+    // Es lo que se ve en la pagina de inicio, aun sin iniciar sesion
+    List<Agenda> buscarPresentesYFuturas();
+
     // EL horario de un evento (cada evento tiene uno), o null si todavia no tiene
     Agenda buscarAgendaDeEvento(Integer idEvento);
 

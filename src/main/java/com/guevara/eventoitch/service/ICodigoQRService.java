@@ -20,4 +20,14 @@ public interface ICodigoQRService {
     CodigoQR buscarPorInscripcionYDia(Integer idInscripcion, LocalDate dia);
 
     void guardar(CodigoQR codigoQR);
+
+    // ===================== QR DEL EVENTO =====================
+    // Un solo QR por evento y por dia: el organizador lo proyecta en la entrada y cada participante
+    // lo escanea con su celular (con su sesion iniciada) para registrar SU asistencia
+
+    // Codigo del QR del evento para ese dia
+    String codigoDelEvento(Integer idEvento, LocalDate dia);
+
+    // Imagen (Base64) del QR del evento para ese dia. Dentro va la URL /asistencia/registrarme/{idEvento}/{codigo}
+    String imagenQRDelEvento(Integer idEvento, LocalDate dia);
 }

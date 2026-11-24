@@ -37,6 +37,10 @@ public interface AgendaRepository extends JpaRepository<Agenda, Integer> {
 
     // ===================== METODOS DE APOYO =====================
 
+    // Pagina de inicio: horarios que terminan hoy o despues, del mas proximo al mas lejano
+    // WHERE fechaFin >= ? ORDER BY fechaInicio ASC, horaInicio ASC
+    List<Agenda> findByFechaFinGreaterThanEqualOrderByFechaInicioAscHoraInicioAsc(LocalDate fecha);
+
     // El horario de un evento (para su detalle, inscripciones, QR y constancias).
     // Es una lista porque los registros viejos pueden tener mas de uno
     List<Agenda> findByEventoId(Integer idEvento);
