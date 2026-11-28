@@ -2,12 +2,14 @@ package com.guevara.eventoitch.model;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedList;
 import java.util.List;
 
-// Un reporte generado: el tipo, los filtros que se usaron y el resumen de datos.
-// Se guarda para poder volver a verlo o descargarlo en PDF despues. Tabla "reporte"
+// Un reporte: el tipo, las fechas y filtros que se usaron, quien lo genero y sus renglones.
+// Al buscar, el reporte solo se muestra en pantalla; si el usuario le da "Guardar reporte",
+// se guarda en la tabla "reporte" y sus renglones en la tabla "reportedetalle"
 @Entity
 @Table(name = "reporte")
 public class Reporte {
@@ -19,41 +21,126 @@ public class Reporte {
     @Enumerated(EnumType.STRING)
     private TipoReporte tipoReporte;
 
-    // Los filtros con palabras, por ejemplo "Del 01/11/2026 al 30/11/2026"
+    // Rango de fechas que se busco
+    private LocalDate fechaDesde;
+    private LocalDate fechaHasta;
+
+    // Filtros opcionales (vacios si no se usaron)
+    private String filtroEvento;
+    private String filtroCategoria;
+    private String filtroOrganizador;
+
+    // Los filtros con palabras, por ejemplo "Del 01/11/2026 al 20/11/2026 (todos los eventos)"
     private String parametrosFiltro;
 
     private LocalDateTime fechaGeneracion;
 
-    // La tabla del reporte guardada como texto: un renglon por linea y las columnas separadas con "|".
-    // La primera linea son los encabezados. @Lob porque puede ser un texto largo
-    @Lob
-    private String datosResumen;
+    // Personas DISTINTAS que asistieron en el periodo (si una persona fue a dos eventos, cuenta una vez)
+    private Integer personasDistintas = 0;
 
     // Quien lo genero (el organizador solo ve los suyos; el administrador, todos)
     @ManyToOne
     @JoinColumn(name = "idUsuario")
     private Usuario usuario;
 
-    // ===================== METODOS DE APOYO =====================
-    // Separan el texto de datosResumen para mostrarlo como tabla en la pagina y en el PDF.
-    // split(SALTO) parte el texto en renglones y split(SEPARADOR) parte cada renglon en columnas
-    // (la barra | se escribe "\\|" porque split usa expresiones regulares y ahi | tiene otro significado)
-    private static final String SALTO = "\n";
-    private static final String SEPARADOR = "\\|";
+    // Relacion One to Many (lado inverso): un reporte tiene muchos renglones.
+    // La llave foranea (idReporte) esta en el atributo "reporte" de ReporteDetalle
+    @OneToMany(mappedBy = "reporte")
+    private List<ReporteDetalle> detalles = new LinkedList<ReporteDetalle>();
 
-    // Primera linea: los encabezados de la tabla
-    public String[] getEncabezados() {
-        return datosResumen.split(SALTO)[0].split(SEPARADOR);
+    // ===================== TOTALES =====================
+    // Suman la columna de todos los renglones (es el renglon "TOTAL" de la tabla)
+
+    public int getTotalEventos() {
+        int total = 0;
+        for (ReporteDetalle detalle : detalles) {
+            total += detalle.getEventos();
+        }
+        return total;
     }
 
-    // Las demas lineas: los renglones de la tabla
-    public List<String[]> getFilas() {
-        List<String[]> filas = new LinkedList<String[]>();
-        String[] lineas = datosResumen.split(SALTO);
-        for (int i = 1; i < lineas.length; i++) {
-            filas.add(lineas[i].split(SEPARADOR));
+    public int getTotalInscritos() {
+        int total = 0;
+        for (ReporteDetalle detalle : detalles) {
+            total += detalle.getInscritos();
         }
-        return filas;
+        return total;
+    }
+
+    public int getTotalPersonas() {
+        int total = 0;
+        for (ReporteDetalle detalle : detalles) {
+            total += detalle.getPersonas();
+        }
+        return total;
+    }
+
+    public int getTotalAsistencias() {
+        int total = 0;
+        for (ReporteDetalle detalle : detalles) {
+            total += detalle.getAsistencias();
+        }
+        return total;
+    }
+
+    public int getTotalConstancias() {
+        int total = 0;
+        for (ReporteDetalle detalle : detalles) {
+            total += detalle.getConstancias();
+        }
+        return total;
+    }
+
+    // ===================== COLUMNAS QUE SE MUESTRAN =====================
+
+    // La columna "Eventos" solo tiene sentido cuando un renglon junta varios eventos
+    public boolean isConEventos() {
+        return tipoReporte == TipoReporte.PARTICIPACION_POR_CATEGORIA || tipoReporte == TipoReporte.EVENTOS_POR_ESTADO;
+    }
+
+    // La columna "Fechas y organizador" solo va en "Asistencia por evento"
+    public boolean isConDescripcion() {
+        return tipoReporte == TipoReporte.ASISTENCIA_POR_EVENTO;
+    }
+
+    // ===================== DATOS PARA LA GRAFICA =====================
+    // La grafica de barras necesita una lista con los nombres (eje de abajo) y una lista por cada serie de barras
+
+    public List<String> getEtiquetas() {
+        List<String> etiquetas = new LinkedList<String>();
+        for (ReporteDetalle detalle : detalles) {
+            etiquetas.add(detalle.getNombre());
+        }
+        return etiquetas;
+    }
+
+    public List<Integer> getListaPersonas() {
+        List<Integer> lista = new LinkedList<Integer>();
+        for (ReporteDetalle detalle : detalles) {
+            lista.add(detalle.getPersonas());
+        }
+        return lista;
+    }
+
+    public List<Integer> getListaAsistencias() {
+        List<Integer> lista = new LinkedList<Integer>();
+        for (ReporteDetalle detalle : detalles) {
+            lista.add(detalle.getAsistencias());
+        }
+        return lista;
+    }
+
+    public List<Integer> getListaEventos() {
+        List<Integer> lista = new LinkedList<Integer>();
+        for (ReporteDetalle detalle : detalles) {
+            lista.add(detalle.getEventos());
+        }
+        return lista;
+    }
+
+    // En "Eventos por estado" la grafica cuenta eventos; en los demas, personas y asistencias
+    public boolean isGraficaDeEventos() {
+        return tipoReporte == TipoReporte.EVENTOS_POR_ESTADO;
     }
 
     // ===================== GETTERS Y SETTERS =====================
@@ -74,6 +161,46 @@ public class Reporte {
         this.tipoReporte = tipoReporte;
     }
 
+    public LocalDate getFechaDesde() {
+        return fechaDesde;
+    }
+
+    public void setFechaDesde(LocalDate fechaDesde) {
+        this.fechaDesde = fechaDesde;
+    }
+
+    public LocalDate getFechaHasta() {
+        return fechaHasta;
+    }
+
+    public void setFechaHasta(LocalDate fechaHasta) {
+        this.fechaHasta = fechaHasta;
+    }
+
+    public String getFiltroEvento() {
+        return filtroEvento;
+    }
+
+    public void setFiltroEvento(String filtroEvento) {
+        this.filtroEvento = filtroEvento;
+    }
+
+    public String getFiltroCategoria() {
+        return filtroCategoria;
+    }
+
+    public void setFiltroCategoria(String filtroCategoria) {
+        this.filtroCategoria = filtroCategoria;
+    }
+
+    public String getFiltroOrganizador() {
+        return filtroOrganizador;
+    }
+
+    public void setFiltroOrganizador(String filtroOrganizador) {
+        this.filtroOrganizador = filtroOrganizador;
+    }
+
     public String getParametrosFiltro() {
         return parametrosFiltro;
     }
@@ -90,12 +217,12 @@ public class Reporte {
         this.fechaGeneracion = fechaGeneracion;
     }
 
-    public String getDatosResumen() {
-        return datosResumen;
+    public Integer getPersonasDistintas() {
+        return personasDistintas;
     }
 
-    public void setDatosResumen(String datosResumen) {
-        this.datosResumen = datosResumen;
+    public void setPersonasDistintas(Integer personasDistintas) {
+        this.personasDistintas = personasDistintas;
     }
 
     public Usuario getUsuario() {
@@ -104,6 +231,14 @@ public class Reporte {
 
     public void setUsuario(Usuario usuario) {
         this.usuario = usuario;
+    }
+
+    public List<ReporteDetalle> getDetalles() {
+        return detalles;
+    }
+
+    public void setDetalles(List<ReporteDetalle> detalles) {
+        this.detalles = detalles;
     }
 
     @Override

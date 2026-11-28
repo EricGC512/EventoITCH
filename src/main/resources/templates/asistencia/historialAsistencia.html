@@ -26,6 +26,9 @@
         <span class="ms-2" th:text="${persona.numeroControl}"></span>
     </p>
 
+    <!-- Los pasos para registrar la asistencia, solo cuando la persona ve su propio historial -->
+    <div th:if="${propio}" th:replace="~{fragments/ayudaAsistencia :: ayuda}"></div>
+
     <!-- ===================== POR EVENTO ===================== -->
     <h4>Eventos en los que está inscrito</h4>
     <table class="table table-striped table-bordered align-middle">

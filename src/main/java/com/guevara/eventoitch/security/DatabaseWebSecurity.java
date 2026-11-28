@@ -57,9 +57,10 @@ public class DatabaseWebSecurity {
         http.authorizeHttpRequests(auth -> auth
 
                 // Sin iniciar sesion: la pagina de inicio (eventos presentes y futuros), ingresar, registrarse,
-                // el estilo de la plantilla, las imagenes y la pagina de error ("No tienes acceso")
+                // el estilo de la plantilla, las imagenes, los archivos JavaScript (Chart.js para las graficas)
+                // y la pagina de error ("No tienes acceso")
                 .requestMatchers("/", "/login", "/registro", "/guardarregistro",
-                        "/adminlte/**", "/images/**", "/logos/**", "/error").permitAll()
+                        "/adminlte/**", "/images/**", "/logos/**", "/js/**", "/error").permitAll()
 
                 // ===================== MODULO 1: USUARIOS (solo administrador) =====================
                 .requestMatchers("/usuario/**").hasAuthority(ADMINISTRADOR)
@@ -97,9 +98,10 @@ public class DatabaseWebSecurity {
                 // ===================== QR Y CONSTANCIAS =====================
                 // QR del evento para proyectarlo: organizador y administrador
                 .requestMatchers("/qr/evento/**").hasAnyAuthority(ORGANIZADOR, ADMINISTRADOR)
-                // QR personales y descargar constancia: con sesion iniciada.
+                // QR personales, vista previa y descarga de la constancia: con sesion iniciada.
                 // El controlador revisa que sean SUYOS (o que sea el organizador del evento o el administrador)
-                .requestMatchers("/qr/**", "/constancia/descargarconstancia/**").authenticated()
+                .requestMatchers("/qr/**", "/constancia/vistapreviaconstancia/**",
+                        "/constancia/descargarconstancia/**").authenticated()
 
                 // ===================== CLIMA =====================
                 // Las alertas de clima las pueden ver todos los que iniciaron sesion
@@ -124,6 +126,11 @@ public class DatabaseWebSecurity {
                 // Al entrar va al inicio, o a la pagina que queria abrir antes de que le pidieran iniciar sesion
                 // (por ejemplo, el QR del evento que escaneo con el celular)
                 .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", false).permitAll());
+
+        // Vista previa de los PDF: Spring Security no deja mostrar las paginas del sistema dentro de un iframe
+        // (proteccion contra "clickjacking"). sameOrigin lo permite solo si el iframe esta en una pagina
+        // del mismo sistema, que es lo que hace la vista previa
+        http.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()));
 
         return http.build();
     }

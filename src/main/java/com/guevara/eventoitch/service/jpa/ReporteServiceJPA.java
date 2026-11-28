@@ -1,21 +1,23 @@
 package com.guevara.eventoitch.service.jpa;
 
 import com.guevara.eventoitch.model.Agenda;
+import com.guevara.eventoitch.model.Asistencia;
 import com.guevara.eventoitch.model.Constancia;
 import com.guevara.eventoitch.model.EstadoEvento;
 import com.guevara.eventoitch.model.EstadoInscripcion;
 import com.guevara.eventoitch.model.Evento;
 import com.guevara.eventoitch.model.Inscripcion;
 import com.guevara.eventoitch.model.Reporte;
+import com.guevara.eventoitch.model.ReporteDetalle;
 import com.guevara.eventoitch.model.TipoReporte;
 import com.guevara.eventoitch.model.TipoUsuario;
 import com.guevara.eventoitch.model.Usuario;
+import com.guevara.eventoitch.repositorio.AgendaRepository;
+import com.guevara.eventoitch.repositorio.AsistenciaRepository;
+import com.guevara.eventoitch.repositorio.ConstanciaRepository;
+import com.guevara.eventoitch.repositorio.InscripcionRepository;
+import com.guevara.eventoitch.repositorio.ReporteDetalleRepository;
 import com.guevara.eventoitch.repositorio.ReporteRepository;
-import com.guevara.eventoitch.service.IAgendaService;
-import com.guevara.eventoitch.service.IAsistenciaService;
-import com.guevara.eventoitch.service.IConstanciaService;
-import com.guevara.eventoitch.service.IEventoService;
-import com.guevara.eventoitch.service.IInscripcionService;
 import com.guevara.eventoitch.service.IReporteService;
 import com.guevara.eventoitch.util.Utileria;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,8 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// Cada reporte se arma como texto: la primera linea son los encabezados y cada linea siguiente es
-// un renglon, con las columnas separadas por "|". Asi se guarda en la columna datosResumen
+// Todos los datos de los reportes salen de consultas JPA de los repositorios (metodos findBy... y countBy...),
+// igual que las busquedas de empleosJPA. Aqui solo se juntan y se cuentan en Java
 @Service
 public class ReporteServiceJPA implements IReporteService {
 
@@ -39,19 +41,19 @@ public class ReporteServiceJPA implements IReporteService {
     private ReporteRepository repoReporte;
 
     @Autowired
-    private IAgendaService agendaService;
+    private ReporteDetalleRepository repoDetalle;
 
     @Autowired
-    private IEventoService eventoService;
+    private AgendaRepository repoAgenda;
 
     @Autowired
-    private IInscripcionService inscripcionService;
+    private AsistenciaRepository repoAsistencia;
 
     @Autowired
-    private IAsistenciaService asistenciaService;
+    private InscripcionRepository repoInscripcion;
 
     @Autowired
-    private IConstanciaService constanciaService;
+    private ConstanciaRepository repoConstancia;
 
     @Override
     public List<Reporte> buscarReportesDe(Usuario usuario) {
@@ -70,148 +72,238 @@ public class ReporteServiceJPA implements IReporteService {
     }
 
     @Override
-    public Reporte generar(TipoReporte tipo, LocalDate desde, LocalDate hasta, Usuario usuario) {
-        // 1) Los eventos que tienen algun dia dentro del rango y que el usuario puede ver
-        List<Agenda> agendas = new LinkedList<Agenda>();
-        for (Agenda agenda : agendaService.buscarPorRangoFechas(desde, hasta)) {
-            if (eventoService.puedeAdministrar(agenda.getEvento(), usuario)) {
-                agendas.add(agenda);
-            }
-        }
+    public Reporte generar(TipoReporte tipo, LocalDate desde, LocalDate hasta,
+                           String evento, String categoria, String organizador, Usuario usuario) {
+        // Los filtros que no se escribieron se cambian por "" para que no filtren nada
+        evento = limpiar(evento);
+        categoria = limpiar(categoria);
+        organizador = limpiar(organizador);
 
-        // 2) Se arma la tabla segun el tipo de reporte
-        String datos;
-        if (tipo == TipoReporte.ASISTENCIA_POR_EVENTO) {
-            datos = asistenciaPorEvento(agendas);
-        } else if (tipo == TipoReporte.PARTICIPACION_POR_CATEGORIA) {
-            datos = participacionPorCategoria(agendas);
-        } else if (tipo == TipoReporte.EVENTOS_POR_ESTADO) {
-            datos = eventosPorEstado(agendas);
+        // 1) Consulta JPA: los horarios con algun dia dentro del rango que cumplen los filtros.
+        //    El organizador solo ve SUS eventos (se busca por su id y el filtro de organizador no aplica)
+        List<Agenda> agendas;
+        if (usuario.esTipo(TipoUsuario.ADMINISTRADOR)) {
+            agendas = repoAgenda.findByFechaInicioLessThanEqualAndFechaFinGreaterThanEqualAndEventoTituloContainingAndEventoCategoriaNombreContainingAndEventoOrganizadorNombreContainingOrderByFechaInicioAsc(
+                    hasta, desde, evento, categoria, organizador);
         } else {
-            datos = participacionPorTipoUsuario(agendas);
+            organizador = "";
+            agendas = repoAgenda.findByFechaInicioLessThanEqualAndFechaFinGreaterThanEqualAndEventoTituloContainingAndEventoCategoriaNombreContainingAndEventoOrganizadorIdOrderByFechaInicioAsc(
+                    hasta, desde, evento, categoria, usuario.getId());
         }
 
-        // 3) Se guarda
+        // 2) Las asistencias se buscan desde las 00:00 del primer dia hasta las 23:59:59 del ultimo
+        LocalDateTime inicio = desde.atStartOfDay();
+        LocalDateTime fin = hasta.atTime(23, 59, 59);
+
+        // Aqui se van juntando los id de las personas que asistieron, sin repetir
+        List<Integer> personasDelPeriodo = new LinkedList<Integer>();
+
+        // 3) Se arman los renglones segun el tipo de reporte
+        List<ReporteDetalle> detalles;
+        if (tipo == TipoReporte.ASISTENCIA_POR_EVENTO) {
+            detalles = asistenciaPorEvento(agendas, inicio, fin, personasDelPeriodo);
+        } else if (tipo == TipoReporte.PARTICIPACION_POR_CATEGORIA) {
+            detalles = participacionPorCategoria(agendas, inicio, fin, personasDelPeriodo);
+        } else if (tipo == TipoReporte.EVENTOS_POR_ESTADO) {
+            detalles = eventosPorEstado(agendas, inicio, fin, personasDelPeriodo);
+        } else {
+            detalles = participacionPorTipoUsuario(agendas, inicio, fin, personasDelPeriodo);
+        }
+
+        // 4) El reporte con sus datos (todavia sin guardar)
         Reporte reporte = new Reporte();
         reporte.setTipoReporte(tipo);
-        reporte.setParametrosFiltro("Del " + Utileria.formatoFecha(desde) + " al " + Utileria.formatoFecha(hasta)
-                + (usuario.esTipo(TipoUsuario.ADMINISTRADOR) ? " (todos los eventos)"
-                : " (eventos de " + usuario.getNombre() + " " + usuario.getApellidos() + ")"));
+        reporte.setFechaDesde(desde);
+        reporte.setFechaHasta(hasta);
+        reporte.setFiltroEvento(evento);
+        reporte.setFiltroCategoria(categoria);
+        reporte.setFiltroOrganizador(organizador);
+        reporte.setParametrosFiltro(describirFiltros(desde, hasta, evento, categoria, organizador, usuario));
         reporte.setFechaGeneracion(LocalDateTime.now());
-        reporte.setDatosResumen(datos);
         reporte.setUsuario(usuario);
-        repoReporte.save(reporte);
-        System.out.println("Reporte generado: " + reporte);
+        reporte.setDetalles(detalles);
+        reporte.setPersonasDistintas(personasDelPeriodo.size());
         return reporte;
     }
 
+    @Override
+    public void guardar(Reporte reporte) {
+        // Primero el reporte, para que tenga su id, y despues cada renglon con la llave foranea a ese reporte
+        repoReporte.save(reporte);
+        for (ReporteDetalle detalle : reporte.getDetalles()) {
+            detalle.setReporte(reporte);
+            repoDetalle.save(detalle);
+        }
+        System.out.println("Reporte guardado: " + reporte);
+    }
+
     // ===================== 1) ASISTENCIA POR EVENTO =====================
-    // Un renglon por evento: cuantos inscritos, cuantas asistencias y el porcentaje de asistencia.
-    // % de asistencia = asistencias registradas / (inscritos x dias del evento)
-    private String asistenciaPorEvento(List<Agenda> agendas) {
-        String datos = "Evento|Fechas|Días|Inscritos|Asistencias|% de asistencia|Constancias";
+    // Un renglon por evento: inscritos, personas que asistieron, asistencias y constancias
+    private List<ReporteDetalle> asistenciaPorEvento(List<Agenda> agendas, LocalDateTime inicio, LocalDateTime fin,
+                                                     List<Integer> personasDelPeriodo) {
+        Map<Integer, ReporteDetalle> renglones = new LinkedHashMap<Integer, ReporteDetalle>();
         for (Agenda agenda : agendas) {
             Evento evento = agenda.getEvento();
-            List<Inscripcion> inscritos = inscripcionService.buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.INSCRITO);
-            long asistencias = 0;
-            for (Inscripcion inscripcion : inscritos) {
-                asistencias += asistenciaService.contarAsistencias(inscripcion.getId());
+            // Si un evento tuviera dos horarios en el rango, solo se cuenta una vez
+            if (renglones.containsKey(evento.getId())) {
+                continue;
             }
-            long posibles = inscritos.size() * agenda.getTotalDias();
-            long porcentaje = posibles == 0 ? 0 : asistencias * 100 / posibles;
-            datos += "\n" + evento.getTitulo()
-                    + "|" + Utileria.formatoFecha(agenda.getFechaInicio()) + " - " + Utileria.formatoFecha(agenda.getFechaFin())
-                    + "|" + agenda.getTotalDias()
-                    + "|" + inscritos.size()
-                    + "|" + asistencias
-                    + "|" + porcentaje + "%"
-                    + "|" + constanciaService.buscarPorEvento(evento.getId()).size();
+            ReporteDetalle detalle = new ReporteDetalle();
+            detalle.setNombre(evento.getTitulo());
+            detalle.setDescripcion(Utileria.formatoFecha(agenda.getFechaInicio()) + " - "
+                    + Utileria.formatoFecha(agenda.getFechaFin()) + " · "
+                    + evento.getOrganizador().getNombre() + " " + evento.getOrganizador().getApellidos());
+            sumarEvento(detalle, evento, inicio, fin, personasDelPeriodo);
+            renglones.put(evento.getId(), detalle);
         }
-        return datos;
+        return new LinkedList<ReporteDetalle>(renglones.values());
     }
 
     // ===================== 2) PARTICIPACION POR CATEGORIA =====================
-    // Un renglon por categoria. LinkedHashMap guarda pares clave -> valor y respeta el orden en que se agregan.
-    // El valor es un arreglo con 4 contadores: [eventos, inscritos, asistieron, constancias]
-    private String participacionPorCategoria(List<Agenda> agendas) {
-        Map<String, long[]> conteo = new LinkedHashMap<String, long[]>();
-        for (Agenda agenda : agendas) {
-            Evento evento = agenda.getEvento();
-            String categoria = evento.getCategoria() != null ? evento.getCategoria().getNombre() : "Sin categoría";
-            if (!conteo.containsKey(categoria)) {
-                conteo.put(categoria, new long[4]);
-            }
-            long[] contadores = conteo.get(categoria);
-            contadores[0]++;
-            sumarParticipacion(evento, contadores);
+    // Un renglon por categoria. LinkedHashMap guarda pares clave -> valor y respeta el orden en que se agregan
+    private List<ReporteDetalle> participacionPorCategoria(List<Agenda> agendas, LocalDateTime inicio, LocalDateTime fin,
+                                                           List<Integer> personasDelPeriodo) {
+        Map<String, ReporteDetalle> renglones = new LinkedHashMap<String, ReporteDetalle>();
+        for (Evento evento : eventosSinRepetir(agendas)) {
+            ReporteDetalle detalle = renglon(renglones, evento.getCategoria().getNombre());
+            sumarEvento(detalle, evento, inicio, fin, personasDelPeriodo);
         }
-        String datos = "Categoría|Eventos|Inscritos|Asistieron al menos un día|Constancias";
-        for (String categoria : conteo.keySet()) {
-            long[] c = conteo.get(categoria);
-            datos += "\n" + categoria + "|" + c[0] + "|" + c[1] + "|" + c[2] + "|" + c[3];
-        }
-        return datos;
-    }
-
-    // Suma al arreglo los inscritos [1], los que asistieron al menos un dia [2] y las constancias [3] de un evento
-    private void sumarParticipacion(Evento evento, long[] contadores) {
-        for (Inscripcion inscripcion : inscripcionService.buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.INSCRITO)) {
-            contadores[1]++;
-            if (asistenciaService.contarAsistencias(inscripcion.getId()) > 0) {
-                contadores[2]++;
-            }
-        }
-        contadores[3] += constanciaService.buscarPorEvento(evento.getId()).size();
+        return new LinkedList<ReporteDetalle>(renglones.values());
     }
 
     // ===================== 3) EVENTOS POR ESTADO =====================
-    private String eventosPorEstado(List<Agenda> agendas) {
-        String datos = "Estado|Eventos";
-        long total = 0;
-        // EstadoEvento.values() regresa todos los valores del enum (PROGRAMADO, EN_RIESGO, ...)
+    // Un renglon por cada estado, aunque no tenga eventos (asi se ve que hay 0 cancelados, por ejemplo).
+    // EstadoEvento.values() regresa todos los valores del enum (PROGRAMADO, EN_RIESGO, ...)
+    private List<ReporteDetalle> eventosPorEstado(List<Agenda> agendas, LocalDateTime inicio, LocalDateTime fin,
+                                                  List<Integer> personasDelPeriodo) {
+        Map<String, ReporteDetalle> renglones = new LinkedHashMap<String, ReporteDetalle>();
         for (EstadoEvento estado : EstadoEvento.values()) {
-            long cantidad = 0;
-            for (Agenda agenda : agendas) {
-                if (agenda.getEvento().getEstado() == estado) {
-                    cantidad++;
-                }
-            }
-            total += cantidad;
-            datos += "\n" + estado + "|" + cantidad;
+            renglon(renglones, estado.name().replace("_", " "));
         }
-        datos += "\nTOTAL|" + total;
-        return datos;
+        for (Evento evento : eventosSinRepetir(agendas)) {
+            ReporteDetalle detalle = renglon(renglones, evento.getEstado().name().replace("_", " "));
+            sumarEvento(detalle, evento, inicio, fin, personasDelPeriodo);
+        }
+        return new LinkedList<ReporteDetalle>(renglones.values());
     }
 
     // ===================== 4) PARTICIPACION POR TIPO DE USUARIO =====================
-    // El valor es un arreglo con 3 contadores: [inscritos, asistieron, constancias]
-    private String participacionPorTipoUsuario(List<Agenda> agendas) {
-        Map<String, long[]> conteo = new LinkedHashMap<String, long[]>();
-        for (Agenda agenda : agendas) {
-            Evento evento = agenda.getEvento();
-            for (Inscripcion inscripcion : inscripcionService.buscarPorEventoYEstado(evento.getId(), EstadoInscripcion.INSCRITO)) {
-                String tipo = inscripcion.getEstudiante().getTipoUsuario().getNombre();
-                if (!conteo.containsKey(tipo)) {
-                    conteo.put(tipo, new long[3]);
+    // Un renglon por tipo (ESTUDIANTE, DOCENTE, INVITADO...). Aqui no se usa sumarEvento porque
+    // cada inscripcion, asistencia y constancia se suma al renglon del tipo de esa persona
+    private List<ReporteDetalle> participacionPorTipoUsuario(List<Agenda> agendas, LocalDateTime inicio, LocalDateTime fin,
+                                                             List<Integer> personasDelPeriodo) {
+        Map<String, ReporteDetalle> renglones = new LinkedHashMap<String, ReporteDetalle>();
+        for (Evento evento : eventosSinRepetir(agendas)) {
+            // Inscritos del evento
+            for (Inscripcion inscripcion : repoInscripcion.findByEventoIdAndEstadoOrderByFechaInscripcionAscIdAsc(
+                    evento.getId(), EstadoInscripcion.INSCRITO)) {
+                ReporteDetalle detalle = renglon(renglones, inscripcion.getEstudiante().getTipoUsuario().getNombre());
+                detalle.setInscritos(detalle.getInscritos() + 1);
+            }
+            // Asistencias del evento dentro del rango; cada persona cuenta una vez por evento
+            List<Integer> personasDelEvento = new LinkedList<Integer>();
+            for (Asistencia asistencia : repoAsistencia.findByEventoIdAndAsistioAndFechaHoraEntradaBetween(
+                    evento.getId(), true, inicio, fin)) {
+                Usuario persona = asistencia.getEstudiante();
+                ReporteDetalle detalle = renglon(renglones, persona.getTipoUsuario().getNombre());
+                detalle.setAsistencias(detalle.getAsistencias() + 1);
+                if (!personasDelEvento.contains(persona.getId())) {
+                    personasDelEvento.add(persona.getId());
+                    detalle.setPersonas(detalle.getPersonas() + 1);
                 }
-                long[] contadores = conteo.get(tipo);
-                contadores[0]++;
-                if (asistenciaService.contarAsistencias(inscripcion.getId()) > 0) {
-                    contadores[1]++;
-                }
-                // la constancia de esa persona en ese evento (si ya se genero)
-                for (Constancia constancia : constanciaService.buscarPorEvento(evento.getId())) {
-                    if (constancia.getEstudiante().getId().equals(inscripcion.getEstudiante().getId())) {
-                        contadores[2]++;
-                    }
+                if (!personasDelPeriodo.contains(persona.getId())) {
+                    personasDelPeriodo.add(persona.getId());
                 }
             }
+            // Constancias del evento
+            for (Constancia constancia : repoConstancia.findByEventoIdOrderByFolioUnicoAsc(evento.getId())) {
+                ReporteDetalle detalle = renglon(renglones, constancia.getEstudiante().getTipoUsuario().getNombre());
+                detalle.setConstancias(detalle.getConstancias() + 1);
+            }
         }
-        String datos = "Tipo de usuario|Inscritos|Asistieron al menos un día|Constancias";
-        for (String tipo : conteo.keySet()) {
-            long[] c = conteo.get(tipo);
-            datos += "\n" + tipo + "|" + c[0] + "|" + c[1] + "|" + c[2];
+        return new LinkedList<ReporteDetalle>(renglones.values());
+    }
+
+    // ===================== METODOS DE APOYO =====================
+
+    // Suma al renglon lo de UN evento: inscritos, personas que asistieron, asistencias y constancias
+    private void sumarEvento(ReporteDetalle detalle, Evento evento, LocalDateTime inicio, LocalDateTime fin,
+                             List<Integer> personasDelPeriodo) {
+        detalle.setEventos(detalle.getEventos() + 1);
+
+        // Consulta JPA: cuantos inscritos (estado INSCRITO) tiene el evento
+        long inscritos = repoInscripcion.countByEventoIdAndEstado(evento.getId(), EstadoInscripcion.INSCRITO);
+        detalle.setInscritos(detalle.getInscritos() + (int) inscritos);
+
+        // Consulta JPA: las asistencias del evento entre las dos fechas (solo las que dicen asistio = true)
+        List<Asistencia> asistencias = repoAsistencia.findByEventoIdAndAsistioAndFechaHoraEntradaBetween(
+                evento.getId(), true, inicio, fin);
+        detalle.setAsistencias(detalle.getAsistencias() + asistencias.size());
+
+        // Personas que fueron al menos un dia: cada persona se cuenta una sola vez aunque haya ido varios dias
+        List<Integer> personasDelEvento = new LinkedList<Integer>();
+        for (Asistencia asistencia : asistencias) {
+            Integer idPersona = asistencia.getEstudiante().getId();
+            if (!personasDelEvento.contains(idPersona)) {
+                personasDelEvento.add(idPersona);
+            }
+            if (!personasDelPeriodo.contains(idPersona)) {
+                personasDelPeriodo.add(idPersona);
+            }
         }
-        return datos;
+        detalle.setPersonas(detalle.getPersonas() + personasDelEvento.size());
+
+        // Consulta JPA: cuantas constancias tiene el evento
+        detalle.setConstancias(detalle.getConstancias() + (int) repoConstancia.countByEventoId(evento.getId()));
+    }
+
+    // Los eventos de la lista de horarios, sin repetir ninguno
+    private List<Evento> eventosSinRepetir(List<Agenda> agendas) {
+        List<Evento> eventos = new LinkedList<Evento>();
+        List<Integer> ids = new LinkedList<Integer>();
+        for (Agenda agenda : agendas) {
+            if (!ids.contains(agenda.getEvento().getId())) {
+                ids.add(agenda.getEvento().getId());
+                eventos.add(agenda.getEvento());
+            }
+        }
+        return eventos;
+    }
+
+    // Regresa el renglon con ese nombre; si todavia no existe, lo crea y lo agrega al mapa
+    private ReporteDetalle renglon(Map<String, ReporteDetalle> renglones, String nombre) {
+        if (!renglones.containsKey(nombre)) {
+            ReporteDetalle detalle = new ReporteDetalle();
+            detalle.setNombre(nombre);
+            renglones.put(nombre, detalle);
+        }
+        return renglones.get(nombre);
+    }
+
+    // null o con espacios -> texto limpio ("" si no se escribio nada)
+    private String limpiar(String texto) {
+        if (texto == null) {
+            return "";
+        }
+        return texto.trim();
+    }
+
+    // "Del 01/11/2026 al 20/11/2026, evento contiene "taller" (todos los eventos)"
+    private String describirFiltros(LocalDate desde, LocalDate hasta, String evento, String categoria,
+                                    String organizador, Usuario usuario) {
+        String texto = "Del " + Utileria.formatoFecha(desde) + " al " + Utileria.formatoFecha(hasta);
+        if (!evento.isEmpty()) {
+            texto += ", evento contiene \"" + evento + "\"";
+        }
+        if (!categoria.isEmpty()) {
+            texto += ", categoría contiene \"" + categoria + "\"";
+        }
+        if (!organizador.isEmpty()) {
+            texto += ", organizador contiene \"" + organizador + "\"";
+        }
+        if (usuario.esTipo(TipoUsuario.ADMINISTRADOR)) {
+            return texto + " (todos los organizadores)";
+        }
+        return texto + " (eventos de " + usuario.getNombre() + " " + usuario.getApellidos() + ")";
     }
 }

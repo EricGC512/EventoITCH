@@ -134,8 +134,8 @@
         </div>
     </div>
 
-    <!-- ===================== CLIMA (solo eventos al aire libre) ===================== -->
-    <div th:if="${evento != null and evento.esAlAireLibre}" class="card mt-3"
+    <!-- ===================== CLIMA (todos los eventos, al aire libre o no) ===================== -->
+    <div th:if="${evento != null}" class="card mt-3"
          th:classappend="${alertaClima} ? 'border-danger'">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Clima</strong>

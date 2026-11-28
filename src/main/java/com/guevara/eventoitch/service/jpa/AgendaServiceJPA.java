@@ -36,7 +36,7 @@ public class AgendaServiceJPA implements IAgendaService {
 
     @Override
     public List<Agenda> buscarTodasAgendas() {
-        // findAll con Sort: ORDER BY fechaInicio ASC, horaInicio ASC
+        // findAll con Sort: ordenadas por fecha y hora de inicio
         return repoAgenda.findAll(Sort.by(Sort.Direction.ASC, "fechaInicio", "horaInicio"));
     }
 
@@ -55,7 +55,7 @@ public class AgendaServiceJPA implements IAgendaService {
 
     @Override
     public List<Agenda> buscarPresentesYFuturas() {
-        // WHERE fechaFin >= hoy ORDER BY fechaInicio, horaInicio:
+        // Horarios cuya fecha de fin es hoy o despues, ordenados por fecha y hora de inicio:
         // eventos que estan pasando hoy o que todavia no empiezan
         List<Agenda> lista = new LinkedList<Agenda>();
         for (Agenda agenda : repoAgenda.findByFechaFinGreaterThanEqualOrderByFechaInicioAscHoraInicioAsc(LocalDate.now())) {

@@ -47,7 +47,7 @@ public class NotificacionServiceJPA implements INotificacionService {
 
     @Override
     public List<Notificacion> buscarTodas() {
-        // ORDER BY fechaEnvio DESC, id DESC (los mas nuevos arriba)
+        // Ordenadas por fecha de envio y id, de la mas nueva a la mas vieja
         return repoNotificacion.findAll(Sort.by(Sort.Direction.DESC, "fechaEnvio", "id"));
     }
 

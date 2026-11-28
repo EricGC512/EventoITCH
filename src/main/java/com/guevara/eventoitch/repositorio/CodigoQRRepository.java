@@ -8,7 +8,7 @@ import java.util.List;
 
 public interface CodigoQRRepository extends JpaRepository<CodigoQR, Integer> {
 
-    // Busca el QR que se escaneo: SELECT * FROM codigoqr WHERE codigoHash = ?
+    // Busca el QR que se escaneo por su codigo
     CodigoQR findByCodigoHash(String codigoHash);
 
     // El QR de una inscripcion para un dia (o null si todavia no se genera)

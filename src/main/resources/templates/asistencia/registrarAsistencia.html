@@ -38,8 +38,10 @@
 
     <div class="card" style="max-width: 640px;">
         <div class="card-body">
-            <p>Al escanear el QR con la cámara del celular se abre esta página y la asistencia se registra sola.
-               Si no hay celular a la mano, se puede escribir (o pegar) el código que aparece debajo del QR.</p>
+            <p>Esta página es para el organizador. Pídele al participante que te muestre su <strong>QR personal</strong>
+               de hoy (lo tiene en «Mis inscripciones y QR») y escanéalo con la cámara de tu celular: se abre esta página
+               y la asistencia se registra sola. Si no tienes cámara a la mano, escribe (o pega) el código que aparece
+               debajo del QR.</p>
             <form th:action="@{/asistencia/validar}" method="get" class="d-flex">
                 <input type="text" name="codigo" class="form-control me-2" placeholder="Código del QR" required>
                 <button type="submit" class="btn btn-primary text-nowrap">Validar</button>
@@ -47,7 +49,7 @@
         </div>
     </div>
 
-    <a th:href="@{/asistencia/listarasistencia}" class="btn btn-secondary mt-3">Ver asistencias</a>
+    <a th:href="@{/asistencia/listarasistencia}" class="btn btn-secondary mt-3">Regresar a Asistencia</a>
 
 </div>
 </div>

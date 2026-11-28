@@ -4,7 +4,7 @@ package com.guevara.eventoitch.model;
 // Todo evento nace PROGRAMADO; los demas se eligen al editarlo
 public enum EstadoEvento {
     PROGRAMADO,
-    EN_RIESGO,        // por ejemplo, si el clima amenaza un evento al aire libre
+    EN_RIESGO,        // por ejemplo, si se pronostica mucha lluvia o viento
     MANTENIDO,        // estaba en riesgo, pero se decidio hacerlo de todos modos
     REPROGRAMADO,     // se movio a otra fecha
     CAMBIO_UBICACION, // se movio a otro espacio

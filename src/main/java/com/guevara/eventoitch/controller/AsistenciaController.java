@@ -3,6 +3,7 @@ package com.guevara.eventoitch.controller;
 import com.guevara.eventoitch.model.Agenda;
 import com.guevara.eventoitch.model.Asistencia;
 import com.guevara.eventoitch.model.CodigoQR;
+import com.guevara.eventoitch.model.EstadoEvento;
 import com.guevara.eventoitch.model.EstadoInscripcion;
 import com.guevara.eventoitch.model.Evento;
 import com.guevara.eventoitch.model.Inscripcion;
@@ -54,9 +55,13 @@ public class AsistenciaController {
     @Autowired
     private IUsuarioService usuarioService;
 
-    // ===================== LISTAR =====================
+    // ===================== INICIO DE ASISTENCIA =====================
+    // Pagina principal del menu "Asistencia": explica los pasos, muestra primero los eventos que tienen dia HOY
+    // (con el boton "Tomar asistencia") y despues todos los eventos del organizador.
+    // Abajo estan los registros de entrada con sus busquedas
     @GetMapping("/listarasistencia")
     public String listar(Authentication authentication, Model model) {
+        llenarEventos(authentication, model);
         // el organizador solo ve las asistencias de SUS eventos
         model.addAttribute("listaAsistencia", soloLosQuePuedeVer(asistenciaService.buscarTodas(), authentication));
         return "asistencia/listarAsistencia";
@@ -156,6 +161,9 @@ public class AsistenciaController {
         // el boton de asistencia manual solo aparece cuando de verdad se puede registrar
         model.addAttribute("registroAbierto", asistenciaService.registroAbierto(evento));
         model.addAttribute("listaAsistencia", asistenciaService.buscarPorEvento(idEvento));
+        // Aviso grande de arriba: si la asistencia esta abierta, a que hora abre, si ya cerro...
+        model.addAttribute("estadoAsistencia", asistenciaService.describirEstado(evento));
+        model.addAttribute("colorEstado", asistenciaService.colorDelEstado(evento));
         return "asistencia/asistenciaEvento";
     }
 
@@ -324,6 +332,7 @@ public class AsistenciaController {
 
     @GetMapping("/buscarporevento")
     public String buscarPorEvento(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
+        llenarEventos(authentication, model);
         model.addAttribute("listaAsistencia", soloLosQuePuedeVer(asistenciaService.buscarPorNombreEvento(nombre), authentication));
         model.addAttribute("busqueda", "evento contiene \"" + nombre + "\"");
         return "asistencia/listarAsistencia";
@@ -331,12 +340,60 @@ public class AsistenciaController {
 
     @GetMapping("/buscarporparticipante")
     public String buscarPorParticipante(@RequestParam("nombre") String nombre, Authentication authentication, Model model) {
+        llenarEventos(authentication, model);
         model.addAttribute("listaAsistencia", soloLosQuePuedeVer(asistenciaService.buscarPorNombreParticipante(nombre), authentication));
         model.addAttribute("busqueda", "participante contiene \"" + nombre + "\"");
         return "asistencia/listarAsistencia";
     }
 
     // ===================== METODOS DE APOYO =====================
+
+    // Eventos que el usuario administra en tres listas: los que tienen dia HOY, los proximos
+    // (del mas cercano al mas lejano) y los que ya terminaron o se cancelaron (del mas reciente al mas viejo).
+    // Para cada uno: su horario y el aviso del estado de su asistencia (texto y color)
+    private void llenarEventos(Authentication authentication, Model model) {
+        Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
+        LocalDate hoy = LocalDate.now();
+        List<Evento> eventosHoy = new LinkedList<Evento>();
+        LinkedList<Evento> proximos = new LinkedList<Evento>();
+        LinkedList<Evento> terminados = new LinkedList<Evento>();
+        // id del evento -> su horario / el aviso de su asistencia / el color del aviso
+        Map<Integer, Agenda> agendas = new HashMap<Integer, Agenda>();
+        Map<Integer, String> estados = new HashMap<Integer, String>();
+        Map<Integer, String> colores = new HashMap<Integer, String>();
+        // La agenda ya viene ordenada por fecha de inicio, asi las listas quedan ordenadas
+        for (Agenda agenda : agendaService.buscarTodasAgendas()) {
+            Evento evento = agenda.getEvento();
+            if (agendas.containsKey(evento.getId()) || !eventoService.puedeAdministrar(evento, yo)) {
+                continue;
+            }
+            agendas.put(evento.getId(), agenda);
+            estados.put(evento.getId(), asistenciaService.describirEstado(evento));
+            colores.put(evento.getId(), asistenciaService.colorDelEstado(evento));
+            boolean activo = evento.getEstado() != EstadoEvento.CANCELADO && evento.getEstado() != EstadoEvento.FINALIZADO;
+            if (activo && agenda.esDiaDelEvento(hoy)) {
+                eventosHoy.add(evento);
+            } else if (activo && agenda.getFechaFin().isAfter(hoy)) {
+                proximos.add(evento);
+            } else {
+                terminados.addFirst(evento);   // addFirst: el mas reciente queda arriba
+            }
+        }
+        // Los eventos que todavia no tienen horario en la agenda van al final de los proximos
+        for (Evento evento : eventoService.buscarEventosQuePuedeAdministrar(yo)) {
+            if (!agendas.containsKey(evento.getId())) {
+                estados.put(evento.getId(), asistenciaService.describirEstado(evento));
+                colores.put(evento.getId(), "secondary");
+                proximos.add(evento);
+            }
+        }
+        model.addAttribute("eventosHoy", eventosHoy);
+        model.addAttribute("proximos", proximos);
+        model.addAttribute("terminados", terminados);
+        model.addAttribute("agendasEvento", agendas);
+        model.addAttribute("estados", estados);
+        model.addAttribute("colores", colores);
+    }
 
     // El organizador solo puede pasar lista en SUS eventos; si no, "No tienes acceso"
     private void revisarPermiso(Evento evento, Authentication authentication) {

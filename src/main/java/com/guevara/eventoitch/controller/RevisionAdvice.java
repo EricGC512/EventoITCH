@@ -29,7 +29,7 @@ public class RevisionAdvice {
 
     // 1) Revisa los eventos: los que ya empezaron dejan SIN_CUPO a su lista de espera
     //    y los que empiezan en menos de 24 horas mandan su recordatorio.
-    // 2) Una vez al dia revisa el clima de los eventos al aire libre (microservicio de clima).
+    // 2) Una vez al dia revisa el clima de los eventos (microservicio de clima).
     // 3) Deja en el Model cuantos avisos sin leer tiene el usuario que inicio sesion
     //    ("notificacionesSinLeer") para que el menu (fragments/menu.html) lo muestre en la campana
     @ModelAttribute("notificacionesSinLeer")

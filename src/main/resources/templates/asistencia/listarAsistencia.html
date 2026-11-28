@@ -22,11 +22,88 @@
 
     <h1>Asistencia</h1>
 
-    <a th:href="@{/asistencia/registrarasistencia}" class="btn btn-success mb-3">
-        <i class="fa-solid fa-qrcode me-1"></i> Registrar con código QR</a>
-
     <div th:if="${msg != null}" class="alert alert-success" th:text="${msg}"></div>
     <div th:if="${error != null}" class="alert alert-danger" th:text="${error}"></div>
+
+    <!-- ===================== COMO FUNCIONA ===================== -->
+    <div class="card mb-4 border-info">
+        <div class="card-header"><strong><i class="fa-solid fa-circle-info me-1"></i> ¿Cómo se toma la asistencia?</strong></div>
+        <div class="card-body">
+            <ol class="mb-0">
+                <li class="mb-1">Elige el evento. Arriba salen los que tienen un día <strong>hoy</strong>.</li>
+                <li class="mb-1">Presiona <strong>«Tomar asistencia»</strong>. Solo se puede registrar el día del evento,
+                    desde <strong>30 minutos antes</strong> de la hora de inicio hasta la <strong>hora de fin</strong>.</li>
+                <li>Registra a los que van llegando con la forma que te acomode: proyectar el QR del evento para que cada quien
+                    lo escanee con su celular, escanear el QR personal del participante, escribir su número de control o
+                    marcar su casilla en el pase de lista.</li>
+            </ol>
+        </div>
+    </div>
+
+    <!-- ===================== EVENTOS DE HOY ===================== -->
+    <h4><i class="fa-solid fa-calendar-day me-1"></i> Eventos de hoy</h4>
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-4" th:each="tmpEvento : ${eventosHoy}" th:with="ag=${agendasEvento.get(tmpEvento.id)}">
+            <div class="card h-100" th:classappend="${'border-' + colores.get(tmpEvento.id)}">
+                <div class="card-body">
+                    <h5 class="mb-1" th:text="${tmpEvento.titulo}"></h5>
+                    <p class="card-text small text-body-secondary mb-2"
+                       th:text="${tmpEvento.espacio.nombre + ', de ' + ag.horaInicio + ' a ' + ag.horaFin}"></p>
+                    <div class="alert py-2 small" th:classappend="${'alert-' + colores.get(tmpEvento.id)}"
+                         th:text="${estados.get(tmpEvento.id)}"></div>
+                    <a th:href="@{/asistencia/asistenciaevento/{id}(id=${tmpEvento.id})}" class="btn btn-success w-100">
+                        <i class="fa-solid fa-user-check me-1"></i> Tomar asistencia</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-12" th:if="${#lists.isEmpty(eventosHoy)}">
+            <div class="alert alert-secondary mb-0">Hoy no tienes eventos. Abajo están tus próximos eventos y los que ya terminaron.</div>
+        </div>
+    </div>
+
+    <!-- ===================== PROXIMOS Y TERMINADOS ===================== -->
+    <h4><i class="fa-solid fa-calendar-plus me-1"></i> Próximos eventos</h4>
+    <table class="table table-striped table-bordered align-middle mb-4 tabla-proximos">
+        <thead><tr><th>Evento</th><th>Fechas y horario</th><th>Asistencia</th><th>Acciones</th></tr></thead>
+        <tbody>
+        <tr th:each="tmpEvento : ${proximos}" th:with="ag=${agendasEvento.get(tmpEvento.id)}">
+            <td th:text="${tmpEvento.titulo}"></td>
+            <td>
+                <span th:if="${ag != null}"
+                      th:text="${#temporals.format(ag.fechaInicio, 'dd/MM/yyyy') + ' al ' + #temporals.format(ag.fechaFin, 'dd/MM/yyyy') + ', de ' + ag.horaInicio + ' a ' + ag.horaFin}"></span>
+                <span th:if="${ag == null}">Sin horario</span>
+            </td>
+            <td class="small" th:text="${estados.get(tmpEvento.id)}"></td>
+            <td><a th:href="@{/asistencia/asistenciaevento/{id}(id=${tmpEvento.id})}" class="btn btn-info btn-sm text-white text-nowrap">
+                Ver asistencia</a></td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(proximos)}"><td colspan="4">No tienes eventos próximos</td></tr>
+        </tbody>
+    </table>
+
+    <h4><i class="fa-solid fa-calendar-check me-1"></i> Eventos que ya terminaron</h4>
+    <table class="table table-striped table-bordered align-middle mb-4 tabla-terminados">
+        <thead><tr><th>Evento</th><th>Fechas y horario</th><th>Asistencia</th><th>Acciones</th></tr></thead>
+        <tbody>
+        <tr th:each="tmpEvento : ${terminados}" th:with="ag=${agendasEvento.get(tmpEvento.id)}">
+            <td th:text="${tmpEvento.titulo}"></td>
+            <td>
+                <span th:if="${ag != null}"
+                      th:text="${#temporals.format(ag.fechaInicio, 'dd/MM/yyyy') + ' al ' + #temporals.format(ag.fechaFin, 'dd/MM/yyyy') + ', de ' + ag.horaInicio + ' a ' + ag.horaFin}"></span>
+                <span th:if="${ag == null}">Sin horario</span>
+            </td>
+            <td class="small" th:text="${estados.get(tmpEvento.id)}"></td>
+            <td><a th:href="@{/asistencia/asistenciaevento/{id}(id=${tmpEvento.id})}" class="btn btn-info btn-sm text-white text-nowrap">
+                Ver asistencia</a></td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(terminados)}"><td colspan="4">Todavía no tienes eventos terminados</td></tr>
+        </tbody>
+    </table>
+
+    <!-- ===================== REGISTROS DE ENTRADA ===================== -->
+    <h4><i class="fa-solid fa-list me-1"></i> Registros de entrada</h4>
+    <p class="text-body-secondary">Cada vez que alguien registra su asistencia queda un renglón aquí, con la hora y la forma
+        en que se registró. Puedes buscar por evento o por participante.</p>
 
     <!-- ===================== BARRA DE BUSQUEDA ===================== -->
     <form th:action="@{/asistencia/buscarporevento}" method="get" class="d-flex mb-2">
@@ -46,29 +123,27 @@
     <table class="table table-striped table-bordered table-hover">
         <thead>
         <tr>
-            <th>ID</th>
             <th>Evento</th>
             <th>Participante</th>
             <th>Fecha y hora de entrada</th>
-            <th>Método</th>
+            <th>Cómo se registró</th>
             <th>Asistió</th>
             <th>Acciones</th>
         </tr>
         </thead>
         <tbody>
         <tr th:each="tmpAsistencia : ${listaAsistencia}">
-            <td th:text="${tmpAsistencia.id}"></td>
             <td th:text="${tmpAsistencia.evento.titulo}"></td>
             <td th:text="${tmpAsistencia.estudiante.nombre + ' ' + tmpAsistencia.estudiante.apellidos}"></td>
             <td th:text="${#temporals.format(tmpAsistencia.fechaHoraEntrada, 'dd/MM/yyyy HH:mm:ss')}"></td>
             <td><span class="badge" th:classappend="${tmpAsistencia.metodoValidacion.name() == 'QR'} ? 'text-bg-dark' : 'text-bg-info'"
-                      th:text="${tmpAsistencia.metodoValidacion}"></span></td>
-            <td th:text="${tmpAsistencia.asistio} ? 'Si' : 'No'"></td>
+                      th:text="${tmpAsistencia.metodoValidacion.name() == 'QR'} ? 'Código QR' : 'Manual'"></span></td>
+            <td th:text="${tmpAsistencia.asistio} ? 'Sí' : 'No'"></td>
             <td><a th:href="@{/asistencia/asistenciaevento/{id}(id=${tmpAsistencia.evento.id})}"
                    class="btn btn-info text-white btn-sm">Ver evento</a></td>
         </tr>
         <tr th:if="${#lists.isEmpty(listaAsistencia)}">
-            <td colspan="7">No se encontraron asistencias</td>
+            <td colspan="6">No se encontraron asistencias</td>
         </tr>
         </tbody>
     </table>

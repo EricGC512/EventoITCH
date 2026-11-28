@@ -116,6 +116,62 @@ public class AsistenciaServiceJPA implements IAsistenciaService {
         return !ahora.isBefore(abre) && !ahora.isAfter(cierra);
     }
 
+    @Override
+    public String describirEstado(Evento evento) {
+        Agenda agenda = agendaService.buscarAgendaDeEvento(evento.getId());
+        if (agenda == null) {
+            return "El evento todavía no tiene horario en la agenda.";
+        }
+        if (evento.getEstado() == EstadoEvento.CANCELADO) {
+            return "El evento está cancelado; no se toma asistencia.";
+        }
+        LocalDateTime ahora = LocalDateTime.now();
+        LocalDate hoy = ahora.toLocalDate();
+        List<LocalDate> dias = agenda.getDiasDelEvento();
+        LocalTime abre = agenda.getHoraInicio().minusMinutes(MINUTOS_ANTES);
+        boolean finalizado = evento.getEstado() == EstadoEvento.FINALIZADO;
+
+        // 1) Hoy es uno de los dias del evento
+        if (agenda.esDiaDelEvento(hoy) && !finalizado) {
+            // indexOf da la posicion de hoy en la lista de dias (0 = primer dia)
+            String dia = "Hoy es el día " + (dias.indexOf(hoy) + 1) + " de " + dias.size() + ". ";
+            if (registroAbierto(evento)) {
+                return dia + "La asistencia está ABIERTA hasta las " + agenda.getHoraFin() + ".";
+            }
+            if (ahora.toLocalTime().isBefore(abre)) {
+                return dia + "La asistencia se abre a las " + abre + " (30 minutos antes de empezar) y se cierra a las "
+                        + agenda.getHoraFin() + ".";
+            }
+            return dia + "La asistencia de hoy ya se cerró a las " + agenda.getHoraFin() + ".";
+        }
+        // 2) Todavia falta algun dia del evento
+        if (!finalizado) {
+            for (LocalDate dia : dias) {
+                if (dia.isAfter(hoy)) {
+                    return "Hoy no hay evento. El próximo día es el " + Utileria.formatoFechaConDia(dia)
+                            + " y la asistencia se abre a las " + abre + ".";
+                }
+            }
+        }
+        // 3) Ya pasaron todos los dias
+        return "El evento ya terminó. Aquí puedes revisar quién asistió cada día.";
+    }
+
+    @Override
+    public String colorDelEstado(Evento evento) {
+        if (registroAbierto(evento)) {
+            return "success";
+        }
+        Agenda agenda = agendaService.buscarAgendaDeEvento(evento.getId());
+        LocalDateTime ahora = LocalDateTime.now();
+        if (agenda != null && agenda.esDiaDelEvento(ahora.toLocalDate())
+                && evento.getEstado() != EstadoEvento.CANCELADO && evento.getEstado() != EstadoEvento.FINALIZADO
+                && ahora.toLocalTime().isBefore(agenda.getHoraInicio().minusMinutes(MINUTOS_ANTES))) {
+            return "warning";
+        }
+        return "secondary";
+    }
+
     // ===================== REGISTRAR CON QR =====================
 
     @Override

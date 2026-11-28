@@ -84,8 +84,8 @@
             <td th:text="${tmpConstancia.folioUnico}"></td>
             <td th:text="${tmpConstancia.evento.titulo}"></td>
             <td th:text="${#temporals.format(tmpConstancia.fechaEmision, 'dd/MM/yyyy HH:mm')}"></td>
-            <td><a th:href="@{/constancia/descargarconstancia/{id}(id=${tmpConstancia.id})}" class="btn btn-danger btn-sm">
-                <i class="fa-solid fa-file-pdf me-1"></i> Descargar PDF</a></td>
+            <td><a th:href="@{/constancia/vistapreviaconstancia/{id}(id=${tmpConstancia.id})}" class="btn btn-danger btn-sm">
+                <i class="fa-solid fa-file-pdf me-1"></i> Ver PDF</a></td>
         </tr>
         <tr th:if="${#lists.isEmpty(constancias)}"><td colspan="4">Todavía no tiene constancias</td></tr>
         </tbody>

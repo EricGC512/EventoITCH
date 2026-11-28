@@ -200,7 +200,7 @@ public class EventoController {
             model.addAttribute("totalConstancias", constanciaService.buscarPorEvento(id).size());
             model.addAttribute("totalSolicitudes",
                     inscripcionService.buscarPorEventoYEstado(id, EstadoInscripcion.SOLICITADA).size());
-            // Clima (solo importa si es al aire libre)
+            // Clima (importa en todos los eventos, al aire libre o no)
             model.addAttribute("pronostico", climaService.buscarPorEvento(id));
             model.addAttribute("alertaClima", climaService.tieneAlerta(id));
             // para mostrar el boton "Inscribir participante" solo si todavia se puede
@@ -259,7 +259,7 @@ public class EventoController {
     // URL: /evento/buscarporlugar?lugar=sala
     @GetMapping("/buscarporlugar")
     public String buscarPorLugar(@RequestParam("lugar") String lugar, Authentication authentication, Model model) {
-        // Busca por el NOMBRE DEL ESPACIO donde se hace el evento (con JOIN)
+        // Busca por el NOMBRE DEL ESPACIO donde se hace el evento
         model.addAttribute("listaEvento", soloLosQuePuedeVer(eventoService.buscarEventosPorLugar(lugar), authentication));
         model.addAttribute("busqueda", "lugar contiene \"" + lugar + "\"");
         return "evento/listarEvento";

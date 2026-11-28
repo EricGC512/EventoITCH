@@ -9,21 +9,18 @@ import java.util.List;
 // Los demas metodos son "derivados": Spring arma el SQL leyendo el nombre del metodo
 public interface CategoriaRepository extends JpaRepository<Categoria, Integer> {
 
-    // SELECT * FROM categoria WHERE estatus = ?
     // Con estatus 1 me da la lista de categorias activas
     List<Categoria> findByEstatus(Integer estatus);
 
-    // SELECT * FROM categoria WHERE nombre = ?
     // Lo uso para no repetir nombres y para reactivar una categoria eliminada
     Categoria findByNombre(String nombre);
 
     // ===================== BUSQUEDAS =====================
 
-    // SELECT * FROM categoria WHERE id = ? AND estatus = ?
     // Busqueda por ID (solo si esta activa)
     Categoria findByIdAndEstatus(Integer id, Integer estatus);
 
-    // SELECT * FROM categoria WHERE nombre LIKE '%texto%' AND estatus = ?
+    // Busqueda por nombre, solo de las categorias activas
     // "Containing" hace que Spring genere el LIKE de MySQL y le ponga los % solo
     List<Categoria> findByNombreContainingAndEstatus(String nombre, Integer estatus);
 }

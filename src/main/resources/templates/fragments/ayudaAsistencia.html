@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Fragmento con los pasos para que un participante registre su asistencia.
+     Lo usan "Mis inscripciones y QR" y "Mis asistencias" -->
+<div th:fragment="ayuda" class="card mb-3 border-info">
+    <div class="card-header"><strong><i class="fa-solid fa-circle-info me-1"></i> ¿Cómo registro mi asistencia?</strong></div>
+    <div class="card-body">
+        <ol class="mb-2">
+            <li class="mb-1">Inicia sesión en EventoITCH desde tu celular.</li>
+            <li class="mb-1">El día del evento, desde <strong>30 minutos antes</strong> de que empiece hasta que termina,
+                escanea el <strong>QR que el organizador proyecta en la entrada</strong>. Tu asistencia se registra sola
+                y ves cuántos días llevas.</li>
+            <li>Si no puedes escanearlo, muéstrale al organizador tu <strong>QR personal</strong> de ese día
+                (botón «Mis QR» en «Mis inscripciones y QR») o dile tu número de control.</li>
+        </ol>
+        <p class="small text-body-secondary mb-0">Solo cuentan los días del evento. Los sábados y domingos no cuentan,
+            salvo que el administrador los haya habilitado. Para la constancia necesitas el porcentaje de días que pidió
+            el organizador.</p>
+    </div>
+</div>
+
+</body>
+</html>

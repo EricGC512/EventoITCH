@@ -33,6 +33,14 @@ public interface IAsistenciaService {
     // 30 minutos antes del inicio y la hora de fin (para mostrar u ocultar el boton manual)
     boolean registroAbierto(Evento evento);
 
+    // Explica con palabras como esta la asistencia del evento en este momento, por ejemplo
+    // "Hoy es el día 2 de 4. La asistencia está ABIERTA hasta las 12:00." (para las paginas de asistencia)
+    String describirEstado(Evento evento);
+
+    // Color de Bootstrap para ese aviso: success (abierta), warning (hoy hay evento pero todavia no abre)
+    // o secondary (cerrada, no hay evento hoy o ya termino)
+    String colorDelEstado(Evento evento);
+
     // Registra la asistencia con el codigo de un QR PERSONAL (lo escanea el organizador).
     // Regresa null si todo bien o el texto del error
     String registrarConQR(String codigoHash);

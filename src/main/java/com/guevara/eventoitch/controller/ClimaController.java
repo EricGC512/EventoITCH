@@ -48,26 +48,24 @@ public class ClimaController {
     private IUsuarioService usuarioService;
 
     // ===================== LISTAR =====================
-    // Eventos al aire libre que todavia no pasan, con el pronostico de cada uno de sus dias
+    // Todos los eventos que todavia no pasan, con el pronostico de cada uno de sus dias.
+    // El clima importa aunque el evento sea dentro de un edificio: la gente tiene que llegar desde su casa
     @GetMapping("/listarclima")
     public String listar(Authentication authentication, Model model) {
         Usuario yo = usuarioService.buscarPorUsername(authentication.getName());
-        List<Agenda> alAireLibre = new LinkedList<Agenda>();
+        List<Agenda> proximos = new LinkedList<Agenda>();
         // id del evento -> su pronostico / si tiene alerta / si yo lo administro (para los botones)
         Map<Integer, List<Clima>> pronosticos = new HashMap<Integer, List<Clima>>();
         Map<Integer, Boolean> alertas = new HashMap<Integer, Boolean>();
         Map<Integer, Boolean> administra = new HashMap<Integer, Boolean>();
         for (Agenda agenda : agendaService.buscarPresentesYFuturas()) {
             Evento evento = agenda.getEvento();
-            if (!Boolean.TRUE.equals(evento.getEsAlAireLibre())) {
-                continue;
-            }
-            alAireLibre.add(agenda);
+            proximos.add(agenda);
             pronosticos.put(evento.getId(), climaService.buscarPorEvento(evento.getId()));
             alertas.put(evento.getId(), climaService.tieneAlerta(evento.getId()));
             administra.put(evento.getId(), eventoService.puedeAdministrar(evento, yo));
         }
-        model.addAttribute("agendas", alAireLibre);
+        model.addAttribute("agendas", proximos);
         model.addAttribute("pronosticos", pronosticos);
         model.addAttribute("alertas", alertas);
         model.addAttribute("administra", administra);

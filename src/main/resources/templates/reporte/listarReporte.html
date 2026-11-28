@@ -22,52 +22,93 @@
 
     <h1>Reportes</h1>
 
-    <!-- Formulario para generar un reporte -->
+    <!-- ===================== BUSCADOR ===================== -->
     <div class="card mb-4">
-        <div class="card-header"><strong>Generar un reporte</strong></div>
+        <div class="card-header"><strong>Buscar</strong></div>
         <div class="card-body">
-            <form th:action="@{/reporte/generar}" method="post" class="row g-2 align-items-end">
-                <div class="col-md-5">
+            <form th:action="@{/reporte/buscar}" method="get" class="row g-2 align-items-end">
+                <div class="col-md-6 col-xl-4">
                     <label for="tipo" class="form-label">Tipo de reporte</label>
                     <select class="form-select" id="tipo" name="tipo" required>
-                        <option th:each="tmpTipo : ${tipos}" th:value="${tmpTipo}"
-                                th:text="${#strings.replace(tmpTipo.name(), '_', ' ')}"></option>
+                        <option th:each="tmpTipo : ${tipos}" th:value="${tmpTipo}" th:text="${tmpTipo.titulo}"
+                                th:selected="${tmpTipo == tipo}"></option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-3 col-xl-2">
                     <label for="desde" class="form-label">Desde</label>
                     <input type="date" class="form-control" id="desde" name="desde" th:value="${desde}" required>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-3 col-xl-2">
                     <label for="hasta" class="form-label">Hasta</label>
                     <input type="date" class="form-control" id="hasta" name="hasta" th:value="${hasta}" required>
                 </div>
-                <div class="col-md-1 d-grid">
-                    <button type="submit" class="btn btn-primary">Generar</button>
+                <div class="col-md-6 col-xl-4">
+                    <label for="evento" class="form-label">Título del evento <span class="text-body-secondary">(opcional)</span></label>
+                    <input type="text" class="form-control" id="evento" name="evento" th:value="${evento}"
+                           placeholder="Por ejemplo: taller">
+                </div>
+                <div class="col-md-6 col-xl-4">
+                    <label for="categoria" class="form-label">Categoría <span class="text-body-secondary">(opcional)</span></label>
+                    <input type="text" class="form-control" id="categoria" name="categoria" th:value="${categoria}"
+                           placeholder="Por ejemplo: deportes">
+                </div>
+                <!-- El organizador solo ve sus eventos, asi que este filtro es solo para el administrador -->
+                <div class="col-md-6 col-xl-4" sec:authorize="hasAuthority('ADMINISTRADOR')">
+                    <label for="organizador" class="form-label">Nombre del organizador <span class="text-body-secondary">(opcional)</span></label>
+                    <input type="text" class="form-control" id="organizador" name="organizador" th:value="${organizador}"
+                           placeholder="Por ejemplo: Teodora">
+                </div>
+                <div class="col-md-6 col-xl-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i> Buscar</button>
+                    <a th:href="@{/reporte/listarreporte}" class="btn btn-outline-secondary">Limpiar</a>
                 </div>
             </form>
-            <div class="form-text">Entran los eventos que tienen algún día entre las dos fechas.
+            <div class="form-text">Entran los eventos que tienen algún día entre las dos fechas, y se cuentan las asistencias
+                de esos días. Los filtros de texto buscan lo que contenga lo que escribas; si los dejas vacíos, no filtran.
                 El organizador solo ve sus eventos; el administrador, todos.</div>
         </div>
     </div>
 
-    <h4>Reportes generados</h4>
+    <!-- ===================== RESULTADOS DE LA BUSQUEDA ===================== -->
+    <div th:if="${reporte != null}" class="card mb-4">
+        <div class="card-body">
+            <div th:replace="~{reporte/resultado :: resultado(${reporte})}"></div>
+
+            <div class="d-flex gap-2">
+                <!-- Guardar: se mandan los mismos filtros y el servidor vuelve a armar el reporte para guardarlo -->
+                <form th:action="@{/reporte/guardar}" method="post">
+                    <input type="hidden" name="tipo" th:value="${reporte.tipoReporte}">
+                    <input type="hidden" name="desde" th:value="${reporte.fechaDesde}">
+                    <input type="hidden" name="hasta" th:value="${reporte.fechaHasta}">
+                    <input type="hidden" name="evento" th:value="${reporte.filtroEvento}">
+                    <input type="hidden" name="categoria" th:value="${reporte.filtroCategoria}">
+                    <input type="hidden" name="organizador" th:value="${reporte.filtroOrganizador}">
+                    <button type="submit" class="btn btn-success"><i class="fa-solid fa-floppy-disk me-1"></i> Guardar reporte</button>
+                </form>
+                <a th:href="@{'/reporte/vistaprevia?' + ${parametros}}" class="btn btn-danger">
+                    <i class="fa-solid fa-file-pdf me-1"></i> Vista previa del PDF</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== REPORTES GUARDADOS ===================== -->
+    <h4>Reportes guardados</h4>
     <table class="table table-striped table-bordered">
-        <thead><tr><th>ID</th><th>Tipo</th><th>Filtros</th><th>Generado</th><th>Por</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>ID</th><th>Tipo</th><th>Filtros</th><th>Guardado</th><th>Por</th><th>Acciones</th></tr></thead>
         <tbody>
         <tr th:each="tmpReporte : ${listaReporte}">
             <td th:text="${tmpReporte.id}"></td>
-            <td th:text="${#strings.replace(tmpReporte.tipoReporte.name(), '_', ' ')}"></td>
+            <td th:text="${tmpReporte.tipoReporte.titulo}"></td>
             <td th:text="${tmpReporte.parametrosFiltro}"></td>
             <td th:text="${#temporals.format(tmpReporte.fechaGeneracion, 'dd/MM/yyyy HH:mm')}"></td>
             <td th:text="${tmpReporte.usuario.nombre}"></td>
             <td class="text-nowrap">
                 <a th:href="@{/reporte/verreporte/{id}(id=${tmpReporte.id})}" class="btn btn-info btn-sm text-white">Ver</a>
-                <a th:href="@{/reporte/pdfreporte/{id}(id=${tmpReporte.id})}" class="btn btn-danger btn-sm">
+                <a th:href="@{/reporte/vistapreviareporte/{id}(id=${tmpReporte.id})}" class="btn btn-danger btn-sm">
                     <i class="fa-solid fa-file-pdf me-1"></i> PDF</a>
             </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(listaReporte)}"><td colspan="6">Todavía no hay reportes</td></tr>
+        <tr th:if="${#lists.isEmpty(listaReporte)}"><td colspan="6">Todavía no hay reportes guardados</td></tr>
         </tbody>
     </table>
 

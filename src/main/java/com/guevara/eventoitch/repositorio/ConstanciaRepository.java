@@ -16,9 +16,12 @@ public interface ConstanciaRepository extends JpaRepository<Constancia, Integer>
     // Constancias de un evento
     List<Constancia> findByEventoIdOrderByFolioUnicoAsc(Integer idEvento);
 
+    // Cuantas constancias tiene un evento (para los reportes)
+    long countByEventoId(Integer idEvento);
+
     // ===================== BUSQUEDAS =====================
 
-    // Por folio: WHERE folioUnico LIKE '%texto%'
+    // Por folio: los folios que contienen el texto
     List<Constancia> findByFolioUnicoContaining(String folio);
 
     // Por nombre del participante

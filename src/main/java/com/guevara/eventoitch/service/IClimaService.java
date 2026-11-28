@@ -19,7 +19,7 @@ public interface IClimaService {
     // Regresa null si todo bien, o el texto del error (por ejemplo, si el microservicio esta apagado)
     String consultarEvento(Integer idEvento);
 
-    // Revision automatica: una vez al dia consulta el clima de los eventos al aire libre
+    // Revision automatica: una vez al dia consulta el clima de todos los eventos
     // de los proximos 16 dias (lo llama RevisionAdvice)
     void revisarClimaDelDia();
 }

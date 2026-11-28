@@ -76,9 +76,6 @@ public class ClimaServiceJPA implements IClimaService {
         if (evento == null) {
             return "No se encontro el evento";
         }
-        if (!Boolean.TRUE.equals(evento.getEsAlAireLibre())) {
-            return "El evento " + evento.getTitulo() + " no es al aire libre; el clima no le afecta";
-        }
         Agenda agenda = agendaService.buscarAgendaDeEvento(idEvento);
         if (agenda == null) {
             return "El evento todavia no tiene horario en la agenda";
@@ -180,9 +177,9 @@ public class ClimaServiceJPA implements IClimaService {
 
         for (Agenda agenda : agendaService.buscarPresentesYFuturas()) {
             Evento evento = agenda.getEvento();
-            if (!Boolean.TRUE.equals(evento.getEsAlAireLibre())
-                    || agenda.getFechaInicio().isAfter(hoy.plusDays(DIAS_DE_PRONOSTICO))) {
-                continue;   // no es al aire libre o todavia no hay pronostico para esas fechas
+            // Todos los eventos, al aire libre o no: la lluvia tambien afecta a quien tiene que llegar al evento
+            if (agenda.getFechaInicio().isAfter(hoy.plusDays(DIAS_DE_PRONOSTICO))) {
+                continue;   // todavia no hay pronostico para esas fechas
             }
             // Si ya se consulto hoy (por ejemplo, con el boton), no se vuelve a pedir
             List<Clima> guardado = buscarPorEvento(evento.getId());
