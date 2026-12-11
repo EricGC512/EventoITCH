@@ -1,0 +1,12 @@
+# Archivos que NO se mandan a Docker al construir la imagen
+# (asi la construccion es mas rapida y no se copian cosas que no hacen falta)
+target/
+.idea/
+.git/
+.claude/
+documentacion/
+respaldo/
+docker/
+clima-servicio/
+*.iml
+HELP.md

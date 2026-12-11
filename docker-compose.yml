@@ -1,0 +1,78 @@
+# =====================================================================
+# EventoITCH con Docker Compose
+# Levanta los 3 contenedores del sistema con un solo comando:
+#   docker compose up -d --build
+#
+#   mysql   -> la base de datos tspproyecto (se llena sola la primera vez con docker/mysql/tspproyecto.sql)
+#   clima   -> el microservicio de clima (puerto 8082)
+#   app     -> EventoITCH (puerto 8080)
+#
+# No se cambio nada del codigo Java: Spring Boot deja reemplazar cualquier valor de
+# application.properties con una variable de entorno (eventoitch.ruta.imagenes -> EVENTOITCH_RUTA_IMAGENES)
+# =====================================================================
+services:
+
+  mysql:
+    image: mysql:8.4
+    container_name: eventoitch-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-1205}
+      MYSQL_DATABASE: tspproyecto
+      TZ: America/Mexico_City
+    ports:
+      # 3307 afuera para no chocar con el MySQL que ya esta instalado en la computadora (3306)
+      - "3307:3306"
+    volumes:
+      # Los datos se guardan en un volumen: no se pierden al apagar o borrar el contenedor
+      - datos-mysql:/var/lib/mysql
+      # Solo la PRIMERA vez (volumen vacio) MySQL ejecuta este respaldo y crea las tablas con sus datos
+      - ./docker/mysql:/docker-entrypoint-initdb.d
+    healthcheck:
+      # EventoITCH espera a que MySQL conteste antes de arrancar.
+      # Se usa 127.0.0.1 (por red) y no localhost: la primera vez MySQL arranca un servidor
+      # temporal sin red para cargar el respaldo, y con localhost ese servidor ya contaba como listo
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_PASSWORD:-1205}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  clima:
+    build: ./clima-servicio
+    container_name: eventoitch-clima
+    environment:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=America/Mexico_City
+    ports:
+      - "8082:8082"
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: eventoitch-app
+    depends_on:
+      mysql:
+        condition: service_healthy
+      clima:
+        condition: service_started
+    environment:
+      # Base de datos: dentro de Docker la computadora "mysql" es el contenedor de arriba
+      MYSQL_HOST: mysql
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-1205}
+      # Carpetas de fotos y constancias dentro del contenedor (en vez de C:/Users/...)
+      EVENTOITCH_RUTA_IMAGENES: /app/imagenes/
+      EVENTOITCH_RUTA_PDF: /app/imagenes/PDF/
+      # El microservicio de clima se busca por el nombre de su contenedor
+      EVENTOITCH_CLIMA_URL: http://clima:8082
+      # Direccion que va dentro de los QR. En la nube se cambia por la IP o dominio del servidor
+      EVENTOITCH_URL_BASE: ${URL_BASE:-http://localhost:8080}
+      # Hora de Mexico: la asistencia depende del dia y la hora (sin esto el contenedor usa la hora UTC)
+      JAVA_TOOL_OPTIONS: -Duser.timezone=America/Mexico_City
+    ports:
+      - "8080:8080"
+    volumes:
+      # Fotos de espacios y usuarios + constancias PDF
+      - ./docker/imagenes:/app/imagenes
+    restart: unless-stopped
+
+volumes:
+  datos-mysql:

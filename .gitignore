@@ -34,3 +34,7 @@ build/
 
 ### Claude ###
 .claude/
+
+### Documentos y respaldos (se entregan aparte, no son parte del sistema) ###
+documentacion/
+respaldo/
